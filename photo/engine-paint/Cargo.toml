@@ -1,0 +1,36 @@
+[package]
+name = "photocraft-engine-paint"
+version = "0.24.6"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+# The painting commands of the engine (photocraft#15710): brushes, erasers, retouching, fills,
+# gradients, red eye, samplers, stamps and the Move tool's picking. Built on photocraft-engine-core.
+[dependencies]
+photocraft-engine-core = { workspace = true }
+craft-cms = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+photocraft-algo = { workspace = true }
+photocraft-color = { workspace = true }
+photocraft-compose = { workspace = true }
+photocraft-doc = { workspace = true }
+photocraft-geom = { workspace = true }
+photocraft-io = { workspace = true }
+photocraft-paint = { workspace = true }
+photocraft-raster = { workspace = true }
+photocraft-vector = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = {version = "1"}
+
+# Core's allocation failpoints, which the brush and fill tests arm.
+
+[lib]
+test = false
+doctest = false

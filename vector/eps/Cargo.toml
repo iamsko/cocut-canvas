@@ -1,0 +1,57 @@
+[package]
+name = "vectorcraft-eps"
+description = "VectorCraft Encapsulated PostScript: a hand-written EPS writer (PostScript Level 2 and 3) with TIFF previews"
+version = "0.25.3"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[features]
+# `vectorcraft_eps::blend_work` and `vectorcraft_eps::included_eps_reads` for other crates' tests
+# (dev-dependencies only).
+work-count = []
+
+[dependencies]
+craft-eps = { workspace = true }
+craft-ps = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8", default-features = false, features = ["read", "write"]}
+craft-geom = { workspace = true }
+vectorcraft-color = { workspace = true }
+vectorcraft-doc = { workspace = true }
+vectorcraft-effects = { workspace = true }
+# The editing data for other apps writes clipped art cut to its clipping path.
+craft-pathops = { workspace = true }
+vectorcraft-brush = { workspace = true }
+vectorcraft-text = { workspace = true }
+# The glyph outlines of Type 42 fonts a composite font shows.
+skrifa = {version = "0.47"}
+# Windows metafile previews, opened when a file's PostScript can't be read.
+vectorcraft-metafile = { workspace = true }
+# Non-native art in Illustrator editing data (a placed PDF's content, kept as a PDF).
+vectorcraft-pdf = { workspace = true }
+# The predefined CMaps that strings of legacy type in CJK fonts are decoded by.
+craft-pdf = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8", default-features = false, features = ["interpret", "write"]}
+# The TIFF writer (previews) and PackBits, shared with raster export.
+vectorcraft-render = { workspace = true }
+kurbo = { workspace = true }
+image = {version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp", "tga"]}
+craft-image-codecs = { workspace = true }
+flate2 = { workspace = true }
+ruzstd = { workspace = true }
+# Images read through `CCITTFaxDecode`.
+craft-stream-codecs = { workspace = true }
+# Live effects' params, as the art styles that name them give them.
+serde_json = { workspace = true }
+# Substring search for PostScript `search`.
+memchr = { workspace = true }
+# Names in legacy .ai files that aren't UTF-8, read in the encoding the user picks.
+encoding_rs = { workspace = true }
+
+[lib]
+test = false
+doctest = false

@@ -1,0 +1,21 @@
+[package]
+name = "cocut-whiteboard"
+description = "CoCut Whiteboard Explainer Studio — authentic hand-drawn kinematics, physical nibs, procedural surfaces, and voiceover-synced diagram choreography"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cocut-mods = { workspace = true }
+egui = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[[test]]
+name = "whiteboard_tests"
+path = "tests/whiteboard_tests.rs"

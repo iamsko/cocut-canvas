@@ -1,0 +1,19 @@
+[package]
+name = "cocut-layoutdeck"
+description = "CoCut Layout & Deck studio: multi-page print layout, master pages, linked text flow, Magic Move decks, preflight, vector PDF 1.4/SVG export, and narrated video bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+egui = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[[test]]
+name = "layoutdeck_tests"
+path = "tests/layoutdeck_tests.rs"

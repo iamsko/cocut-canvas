@@ -1,0 +1,34 @@
+[package]
+name = "vectorcraft-format"
+description = "VectorCraft native .vectorcraft format (versioned JSON, embedded images)"
+version = "0.25.3"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+vectorcraft-doc = { workspace = true }
+vectorcraft-brush = { workspace = true }
+craft-vectorcraft-format = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+craft-gzip = { workspace = true }
+serde ={ workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror = { workspace = true }
+flate2 = { workspace = true }
+
+# A plain fsync where a volume refuses the full flush (`sync_file`, atomic.rs), and the replaced
+# file's access ACL on Linux (`keep_permissions`). Already in Cargo.lock (tempfile), so this adds
+# no new crate.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["std", "fs", "process"] }
+
+
+[lib]
+test = false
+doctest = false

@@ -1,0 +1,45 @@
+[package]
+name = "photocraft-gpu"
+version = "0.24.6"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[features]
+default = []
+vulkan = ["wgpu/vulkan"]
+metal = ["wgpu/metal"]
+dx12 = ["wgpu/dx12"]
+gles = ["wgpu/gles"]
+native = ["vulkan", "metal", "dx12", "gles"]
+
+[lints]
+workspace = true
+
+[dependencies]
+half = "2"
+thiserror = { workspace = true }
+photocraft-geom = { workspace = true }
+photocraft-color = { workspace = true }
+photocraft-raster = { workspace = true }
+photocraft-doc = { workspace = true }
+photocraft-compose = { workspace = true }
+# Camera Raw's per-pixel stages (`camera_raw.rs`) take their constants from the CPU develop.
+photocraft-algo = { workspace = true }
+bytemuck = {version = "1", features = ["derive"]}
+# Same major version as eframe's wgpu so the app's device can be shared.
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+log = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Effect distance fields are computed in parallel bands.
+rayon = { workspace = true }
+pollster = "1"
+
+
+[lib]
+test = false
+doctest = false

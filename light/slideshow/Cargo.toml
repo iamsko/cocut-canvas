@@ -1,0 +1,22 @@
+[package]
+name = "lightcraft-slideshow"
+description = "LightCraft slideshow slides: layout, options and backdrop settings and the CPU slide composer (L1)"
+version = "0.23.0"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+lightcraft-raster = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lib]
+test = false
+doctest = false

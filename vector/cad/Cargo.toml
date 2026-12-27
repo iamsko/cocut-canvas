@@ -1,0 +1,42 @@
+[package]
+name = "vectorcraft-cad"
+description = "VectorCraft CAD interchange: DXF export through craft-dxf, DXF and DWG import, and an HP-GL/2 plot file reader and writer"
+version = "0.25.3"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+craft-docpath = { workspace = true }
+craft-dxf = { workspace = true }
+craft-dwg = { workspace = true }
+craft-plotter = { workspace = true }
+craft-geom = { workspace = true }
+vectorcraft-color = { workspace = true }
+vectorcraft-doc = { workspace = true }
+vectorcraft-effects = { workspace = true }
+vectorcraft-brush = { workspace = true }
+craft-pathops = { workspace = true }
+vectorcraft-text = { workspace = true }
+kurbo = { workspace = true }
+image = {version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp", "tga"]}
+craft-image-codecs = { workspace = true }
+
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+web-time = { version = "1", optional = true }
+
+[features]
+# The web UI enables the ten-second cache of failed DWG conversions. Without a clock,
+# only successful conversions can be reused.
+web-clock = ["dep:web-time"]
+
+
+[lib]
+test = false
+doctest = false

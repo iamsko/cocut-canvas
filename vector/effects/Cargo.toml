@@ -1,0 +1,40 @@
+[package]
+name = "vectorcraft-effects"
+description = "VectorCraft live effects evaluated to geometry"
+version = "0.25.3"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+craft-geom = { workspace = true }
+vectorcraft-three-d = { workspace = true }
+vectorcraft-doc = { workspace = true }
+craft-pathops = { workspace = true }
+vectorcraft-text = { workspace = true }
+vectorcraft-plugins = { workspace = true }
+vectorcraft-trace = { workspace = true }
+image = {version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp", "tga"]}
+craft-image-codecs = { workspace = true }
+kurbo = { workspace = true }
+# Effect › SVG Filters draws its filters with craft-svg's resvg (`tree-render`).
+craft-svg = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8", features = ["tree", "tree-render"]}
+# The number lists of filter attributes, read as usvg reads them (MIT OR Apache-2.0; already used by usvg).
+svgtypes = "0.16"
+serde_json = { workspace = true }
+# Render Settings › Rendered: the 3D effects' solids drawn as an image with depth and shadow maps.
+craft-raster3d = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+craft-raster3d = { workspace = true, features = ["parallel"] }
+
+
+[lib]
+test = false
+doctest = false

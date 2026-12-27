@@ -1,0 +1,39 @@
+[package]
+name = "photocraft-algo"
+description = "Depth-agnostic, tile-aware CPU image filters (blur, sharpen, noise, distort, stylize)"
+version = "0.24.6"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+craft-xml = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+craft-develop = { workspace = true }
+craft-develop-model = { workspace = true }
+craft-metadata = { workspace = true }
+photocraft-geom = { workspace = true }
+photocraft-color = { workspace = true }
+photocraft-raster = { workspace = true }
+serde = { workspace = true }
+serde_json = {version = "1"}
+rustfft = "6.4.1"
+# `craft::imaging::fold_order`, `RawDevelopSettings` and `WideAngleSession`; the facade's `ui` stays off, so algo is egui-free.
+craft = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8", default-features = false, features = ["imaging"]}
+
+# Parallel tiles on native; wasm builds stay single-threaded.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = { workspace = true }
+
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "pro_photo_tests"

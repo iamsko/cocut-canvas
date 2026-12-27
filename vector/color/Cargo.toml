@@ -1,0 +1,37 @@
+[package]
+name = "vectorcraft-color"
+description = "VectorCraft color"
+version = "0.25.3"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+craft-cms = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+# The harmony rules, their settings and their colour math (`harmony`), and their colour type.
+craft-color-ui = { workspace = true }
+craft-theme = { workspace = true }
+kurbo = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { version = "0.10", default-features = false }
+thiserror = { workspace = true }
+moxcms = "0.8"
+
+# Read file identities for Windows hard links and symlinks without retaining open handles.
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["std", "fs"] }
+
+
+[lib]
+test = false
+doctest = false

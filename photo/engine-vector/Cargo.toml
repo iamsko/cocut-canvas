@@ -1,0 +1,48 @@
+[package]
+name = "photocraft-engine-vector"
+version = "0.24.6"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+# The vector-area commands of the engine (photocraft#15710): align, layer comps, layer CSS and XMP,
+# notes, path editing, rasterize style, smart-object SVG, traps and the type commands for areas,
+# carets, masks and styles. Built on photocraft-engine-core.
+[dependencies]
+photocraft-engine-core = { workspace = true }
+craft-cms = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+craft-xml = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+photocraft-algo = { workspace = true }
+photocraft-codecs = { workspace = true }
+photocraft-color = { workspace = true }
+photocraft-compose = { workspace = true }
+photocraft-doc = { workspace = true }
+photocraft-format = { workspace = true }
+photocraft-geom = { workspace = true }
+photocraft-io = { workspace = true }
+photocraft-paint = { workspace = true }
+photocraft-raster = { workspace = true }
+photocraft-text = { workspace = true }
+photocraft-vector = { workspace = true }
+serde = { workspace = true }
+serde_json = {version = "1"}
+rayon = { workspace = true }
+chrono = { workspace = true }
+base64 = "0.22"
+blake3 = { version = "1.8", default-features = false, features = ["pure"] }
+flate2 = {version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"]}
+
+# Core's allocation failpoints, which the notes import and Type Mask tests arm.
+[features]
+# Real-file corpus tests (opt-in; `cargo xtask test-corpus`). Fail when the corpus is missing.
+corpus = []
+
+[lib]
+test = false
+doctest = false

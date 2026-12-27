@@ -1,0 +1,21 @@
+[package]
+name = "cocut-assetvault"
+description = "CoCut AssetVault — zero-network built-in creative asset vault generating film burns, halation/grain plates, archival torn paper, motion arrows, lower-thirds, 3D primitives, and 48 kHz Foley stems"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cocut-mods = { workspace = true }
+egui = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[[test]]
+name = "assetvault_tests"
+path = "tests/assetvault_tests.rs"

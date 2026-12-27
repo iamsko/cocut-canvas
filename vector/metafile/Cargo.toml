@@ -1,0 +1,30 @@
+[package]
+name = "vectorcraft-metafile"
+description = "VectorCraft metafiles: EMF, WMF and QuickDraw PICT export and EMF, EMF+, WMF, QuickDraw PICT and binary CGM import through craft-metafile"
+version = "0.25.3"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+craft-geom = { workspace = true }
+vectorcraft-color = { workspace = true }
+vectorcraft-doc = { workspace = true }
+vectorcraft-effects = { workspace = true }
+craft-pathops = { workspace = true }
+vectorcraft-brush = { workspace = true }
+vectorcraft-text = { workspace = true }
+craft-metafile = { workspace = true, features = ["write"] }
+kurbo = { workspace = true }
+image = {version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp", "tga"]}
+craft-image-codecs = { workspace = true }
+
+[lib]
+test = false
+doctest = false

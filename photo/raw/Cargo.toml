@@ -1,0 +1,36 @@
+[package]
+name = "photocraft-raw"
+description = "PhotoCraft camera-raw develop pipeline over craft-raw's format-neutral decoded sensor model"
+version = "0.24.6"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[features]
+default = []
+# Synthetic raw-file generators (DNG / CR2 / TIFF-EP writers and a lossless-JPEG
+# encoder) for tests and fuzz seeds.
+testgen = ["dep:image", "dep:flate2"]
+# Real-file corpus tests (opt-in; `cargo xtask test-corpus`). Fail when the corpus is missing.
+corpus = []
+
+[dependencies]
+craft-develop.workspace = true
+# Synthetic fixture output used only by the retired format-parser tests.
+image = {version = "0.25", default-features = false, features = ["jpeg"], optional = true}
+flate2 = {version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"], optional = true}
+
+# Parallel bands on native; wasm builds stay single-threaded.
+craft-raw = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = { workspace = true }
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false

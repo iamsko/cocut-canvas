@@ -1,0 +1,49 @@
+[package]
+name = "vectorcraft-render"
+description = "VectorCraft renderer: document to pixels (vello_cpu backend)"
+version = "0.25.3"
+
+edition = {workspace = true}
+license = {workspace = true}
+rust-version = {workspace = true}
+autotests = false
+autobenches = false
+autoexamples = false
+[lints]
+workspace = true
+
+[dependencies]
+craft-geom = { workspace = true }
+vectorcraft-color = { workspace = true }
+vectorcraft-doc = { workspace = true }
+vectorcraft-text = { workspace = true }
+vectorcraft-effects = { workspace = true }
+craft-pathops = { workspace = true }
+vectorcraft-brush = { workspace = true }
+vello_cpu = { workspace = true }
+# Filter types (Gaussian blur, drop shadow) are not re-exported by vello_cpu 0.2.
+vello_common = { version = "0.2", default-features = false }
+# Hands a rendered pixmap's buffer over as bytes (`group::into_bytes`).
+bytemuck = { version = "1", features = ["extern_crate_alloc"] }
+image = {version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp", "tga"]}
+craft-gif = {git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8"}
+craft-image-codecs = { workspace = true }
+jpeg-encoder = { workspace = true }
+craft-stream-codecs = { workspace = true }
+flate2 = { workspace = true }
+log = { workspace = true }
+# Combining marks inside a lam-alef cluster (MIT OR Apache-2.0; already used by vectorcraft-text).
+unicode-general-category = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+vello_cpu = { workspace = true, features = ["multithreading"] }
+
+# The shared image store's budget (src/images.rs) follows the installed memory, which it reads with GlobalMemoryStatusEx
+# through winsafe's safe wrappers over Win32 (MIT), which vectorcraft-cli's src/perf.rs also uses.
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", default-features = false, features = ["kernel"] }
+
+
+[lib]
+test = false
+doctest = false
