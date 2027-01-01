@@ -428,6 +428,8 @@ pub struct VectorcraftApp {
     pub(crate) embedded: bool,
     /// Embedded: whether the workspace requested to close (`app.quit` / File ▸ Exit).
     pub(crate) embedded_close_requested: bool,
+    /// Whether no other studio draws in the host's window ([`VectorHost::set_alone`]).
+    pub(crate) embedded_alone: bool,
     /// Embedded: the interface brightness the host last asked for.
     pub(crate) host_brightness: Option<theme::Brightness>,
     /// Low-spec / weak-laptop mode: simplified drag preview, wait-for-still reprojection, and

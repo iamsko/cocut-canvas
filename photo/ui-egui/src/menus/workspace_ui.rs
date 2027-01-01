@@ -527,9 +527,16 @@ pub(crate) fn switcher_entries(set: &WorkspaceSet<String>) -> Vec<Entry<Switcher
     rows
 }
 
-/// The state of each workspace command, for the command source.
+/// The state of each workspace command, for the command source. Reset is always on, as in the switcher: the set only
+/// knows edits left behind by a switch, not the live layout's, which also come back at the next launch.
 pub fn states(app: &PhotocraftApp) -> Vec<(CommandRef, CommandState)> {
-    workspace_states(&app.workspaces.set).into_iter().map(|(command, state)| (CommandRef::from(command), state)).collect()
+    workspace_states(&app.workspaces.set)
+        .into_iter()
+        .map(|(command, state)| {
+            let state = if command == WorkspaceCommands::Reset { state.enabled(true) } else { state };
+            (CommandRef::from(command), state)
+        })
+        .collect()
 }
 
 /// [`states`], derived from the workspaces.
@@ -1040,6 +1047,15 @@ mod tests {
 
     fn shown(app: &PhotocraftApp, panel: &str) -> bool {
         panel_docking::is_shown(app, panel)
+    }
+
+    #[test]
+    fn reset_is_on_after_a_panel_moves_without_a_workspace_switch() {
+        let (mut app, _ctx) = app();
+        panel_docking::show_panel(&mut app, "character", Some(true)).unwrap();
+        let reset = CommandRef::from(WorkspaceCommands::Reset);
+        let state = states(&app).into_iter().find(|(command, _)| *command == reset).map(|(_, state)| state);
+        assert_eq!(state, Some(CommandState::new().enabled(true)));
     }
 
     #[test]

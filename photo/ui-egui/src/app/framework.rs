@@ -700,6 +700,11 @@ impl Framework {
         for command in [NavCommand::NextPane, NavCommand::PreviousPane] {
             overrides.insert(CommandRef::from(command).key(), Vec::new());
         }
+        // A find bar's own steps, which Photo has none of: they would take Cmd+G (Group Layers), Cmd+Shift+G (Ungroup
+        // Layers) and F3 (Copy).
+        for command in ["find.next", "find.previous"] {
+            overrides.insert(CommandRef::new(command).key(), Vec::new());
+        }
         if *self.overrides != overrides {
             self.overrides = Arc::new(overrides);
             self.overrides_generation += 1;

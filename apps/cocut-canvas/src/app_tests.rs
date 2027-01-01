@@ -11,10 +11,12 @@ fn frame(app: &mut CocutCanvasApp, ctx: &egui::Context, events: Vec<Event>) {
     let mut eframe_frame = eframe::Frame::_new_kittest();
     let mut raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))), events, focused: true, ..Default::default() };
     app.raw_input_hook(ctx, &mut raw);
-    let _ = ctx.run_ui(raw, |ui| {
+    let mut output = ctx.run_ui(raw, |ui| {
         app.logic(ui.ctx(), &mut eframe_frame);
         app.draw(ui, &eframe_frame);
     });
+    // No painter takes the textures here, and egui refuses to drop them unhandled.
+    output.textures_delta.clear();
 }
 
 fn press(pos: Pos2) -> Event {
@@ -117,12 +119,13 @@ fn the_keyboard_comes_back_whole_after_the_other_pane() {
     let ctx = egui::Context::default();
     let typed = Event::Text("v".into());
     let raw = RawInput { events: vec![Event::PointerMoved(pos2(4.0, 4.0)), typed.clone()], ..Default::default() };
-    let _ = ctx.run_ui(raw, |ui| {
+    let mut output = ctx.run_ui(raw, |ui| {
         let ctx = ui.ctx();
         without_keyboard(ctx, true, || ctx.input(|i| assert!(!i.events.contains(&typed) && i.events.len() == 1)));
         ctx.input(|i| assert!(i.events.contains(&typed) && i.events.len() == 2));
         without_keyboard(ctx, false, || ctx.input(|i| assert!(i.events.contains(&typed))));
     });
+    output.textures_delta.clear();
 }
 
 #[test]

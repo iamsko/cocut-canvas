@@ -15,7 +15,7 @@ Standalone still-image, vector illustration, and RAW develop studio built in pur
 - **Split View** — toggle side-by-side rendering of any two studios with a draggable `4 px` divider.
 - **One menu row** — a `28 px` strip holds the focused studio's menus. The studio selector (Photo, Illustration, Develop RAW), Split View, Still Tools and Interface brightness sit at its right end, and fold into one menu in a narrow window.
 - **Neutral gray workspace** — Pro (Medium Gray) by default, with the other three Pro brightnesses a click away. Photo's preferences hold the choice and every studio follows it, also after a relaunch.
-- **Saved preferences and workspaces** — kept in the CoCut app-data folder under `canvas/photo`. Set `COCUT_CANVAS_PROFILE` to a folder to run with a separate profile. **Window › Workspace › Reset Essentials** restores the default panel layout.
+- **Saved preferences and workspaces** — kept in the CoCut app-data folder under `canvas/photo`. Set `COCUT_CANVAS_PROFILE` to a folder to run with a separate profile. **Window › Workspace › Reset Workspace**, or **Reset Essentials** in the workspace switcher at the end of the options bar, restores the default panel layout.
 - **Built-in MCP server** — JSON-RPC 2.0 over stdio for AI-driven inspection and command dispatch.
 
 ## Sister Apps

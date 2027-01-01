@@ -358,6 +358,7 @@ impl VectorcraftApp {
             held_tool: Vec::new(),
             embedded: false,
             embedded_close_requested: false,
+            embedded_alone: false,
             host_brightness: None,
             low_spec: false,
         }

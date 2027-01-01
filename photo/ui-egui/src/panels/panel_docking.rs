@@ -337,7 +337,7 @@ impl Default for DockModel {
 /// every tool stays on screen and one click away. A floating toolbar sizes its own window, and a toolbar collapsed to
 /// an icon shows no rail. The next pass shows the column that many wider ([`toolbar_grid`]); the workspace keeps the
 /// user's width.
-fn fit_toolbar(app: &mut PhotocraftApp, ui: &egui::Ui, room: f32) {
+fn fit_toolbar(app: &mut PhotocraftApp, ui: &mut egui::Ui, room: f32) {
     let layout = app.ui.docking.layout();
     let place = layout.place(&TOOLBAR.to_owned());
     let docked = place.as_ref().filter(|place| matches!(place, PanelPlace::Dock { .. })).and_then(|place| layout.column(place));

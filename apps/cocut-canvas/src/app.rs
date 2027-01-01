@@ -484,6 +484,7 @@ impl CocutCanvasApp {
             }
             StudioTab::Illustration => {
                 if let Some(host) = &mut self.vector {
+                    host.set_alone(!self.split_enabled);
                     host.draw_embedded(&mut child);
                 }
             }

@@ -21,11 +21,12 @@ use craft::ui::contract::{
 use craft::ui::docking::{FloatingGroupLook, IconGroupSeparator};
 use craft::ui::list::{CommandHighlight, ThumbRows};
 use craft::ui::menu::{MenuTitleLook, MenuTitlePad};
+use craft::ui::notices::ToastStack;
 use craft::ui::patterns::form_dialogs::PresetCardLook;
 use craft::ui::primitives::DrawingCursorLook;
 use craft::ui::runtime::commands::CommandInput;
 use craft::ui::runtime::cursor::ToolCursorSize;
-use craft::ui::runtime::env::{Env, ScrubDrags, WordsOverride, with_env};
+use craft::ui::runtime::env::{Env, ScrubDrags, WindowKey, WordsOverride, with_env};
 use craft::ui::runtime::frame::FrameOutput;
 use craft::ui::sections::{DialogButtonLook, QuietTitleRow};
 use craft::ui::shell::{ShellRegion, ShellWords};
@@ -166,6 +167,10 @@ impl VectorcraftApp {
             },
             |ui| {
                 self.draw_embedded_chrome_and_dock(ui);
+                if self.embedded_alone {
+                    dialogs::host::window_dialogs(ui.ctx()).with(|host| host.run(ui));
+                    ToastStack::show_at(ui, &WindowKey::main(), ui.max_rect(), None);
+                }
             },
         );
     }
@@ -290,6 +295,12 @@ impl VectorHost {
     pub fn logic_embedded(&mut self, ctx: &egui::Context) {
         self.app.adopt_context(ctx);
         self.app.tick(ctx);
+    }
+
+    /// Whether no other studio draws in the window. The shell of Photo and of Develop runs the window's dialogs and
+    /// toasts, Illustration's among them; alone in the window, Illustration runs them itself.
+    pub fn set_alone(&mut self, alone: bool) {
+        self.app.embedded_alone = alone;
     }
 
     /// Draw the embedded Vector studio workspace inside CoCut's body `Ui`.

@@ -70,3 +70,11 @@ fn the_catalog_is_built_only_when_its_inputs_change() {
     assert_eq!(builds(&app), (2, 3), "a step edit builds nothing");
     assert_eq!(app.framework.keymap_inputs().1, generation + 1, "the catalog keeps its generation");
 }
+
+#[test]
+fn a_find_bars_steps_leave_group_ungroup_and_copy_their_keys() {
+    let app = app();
+    for command in ["find.next", "find.previous"] {
+        assert!(app.framework.overrides.get(command).is_some_and(<[String]>::is_empty), "{command} is unbound");
+    }
+}

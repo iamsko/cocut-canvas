@@ -224,3 +224,13 @@ fn the_compact_workspace_draws_its_rail_tabs_and_status_bar_at_their_sizes() {
         .rect();
     assert!((25.0..=30.0).contains(&tab.height()), "the document tab: {tab:?}");
 }
+
+/// In a window too short for one column the rail takes a second one, and no more.
+#[test]
+fn a_short_window_shows_the_rail_in_two_columns() {
+    let mut h = harness();
+    h.set_size(egui::vec2(1366.0, 700.0));
+    h.run_steps(4);
+    let rail = crate::panel_docking::probe::group_rect(&h, TOOLBAR).expect("the toolbar is drawn");
+    assert!((60.0..=76.0).contains(&rail.width()), "the tool rail: {rail:?}");
+}

@@ -120,7 +120,7 @@ mod tests {
         let mut host = photocraft_ui_egui::PhotoHost::new(ctx).with_services(codecs_and_files());
         let app = host.app_mut();
         app.session.execute("file.new", serde_json::json!({"width": 64, "height": 48})).unwrap();
-        app.session.execute("layer.new", serde_json::json!({"name": "Ink"})).unwrap();
+        app.session.execute("layer.new.layer", serde_json::json!({"name": "Ink"})).unwrap();
         let layers = app.session.active().unwrap().doc.layers.len();
         let mut services = codecs_and_files();
         let export = services.export.take().unwrap();

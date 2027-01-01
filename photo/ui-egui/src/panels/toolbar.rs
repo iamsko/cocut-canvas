@@ -498,7 +498,7 @@ type FitKey = (MeasureKey, u16);
 ///
 /// The answer is kept with what it depends on (the room, the steps and what the rail's height depends on) and found
 /// again only when one of them changes: finding it measures the rail at each width it tries.
-pub(crate) fn fit_steps(app: &mut PhotocraftApp, ui: &egui::Ui, room: f32, steps: u16) -> Option<u16> {
+pub(crate) fn fit_steps(app: &mut PhotocraftApp, ui: &mut egui::Ui, room: f32, steps: u16) -> Option<u16> {
     thread_local! {
         static LAST: std::cell::RefCell<Option<(FitKey, Option<u16>)>> = const { std::cell::RefCell::new(None) };
     }
@@ -509,7 +509,12 @@ pub(crate) fn fit_steps(app: &mut PhotocraftApp, ui: &egui::Ui, room: f32, steps
     let grid = grid(cells(app), &DockSizes::of(ui.ctx()));
     let fit = if grid.valid() {
         let steps = grid.clamp(steps);
-        let mut height = |width: f32| measure_now(app, ui, width);
+        // Each width is measured under an id of its own. Under one id the framework can answer a width with the height it
+        // kept of another, and a rail that never gets shorter takes every column there is.
+        let mut height = |width: f32| {
+            let at = ui.new_child(egui::UiBuilder::new().id_salt(("toolbar fit", width.to_bits())).sizing_pass().invisible());
+            measure_now(app, &at, width)
+        };
         // The slack the dock allows a stepped column's content: the rounding of laid-out sizes.
         let fits = height(grid.width(steps)) <= room + 0.5;
         if fits { None } else { Some(grid.steps_above_for_height(steps, room, height)).filter(|to| *to > steps) }
