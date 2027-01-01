@@ -7,23 +7,20 @@
 
 use std::sync::Arc;
 
-use craft::behavior::IconId;
 use craft::color_ui::ui::InkDecimals;
 use craft::layers::ui::filter::ObjectsSearch;
-use craft::menu::{Node as MenuNode, context as menu_context};
+use craft::menu::MenuBarUi;
 use craft::platform::clock::monotonic_ms;
-use craft::theme::ControlSize;
-use craft::ui::buttons::{ActiveLook, Button, IconButton, PushButtonLook, ToggleButton};
+use craft::ui::buttons::{ActiveLook, PushButtonLook};
 use craft::ui::canvas::RulerStrip;
 use craft::ui::choice::{ChoiceLook, SwatchCorners};
 use craft::ui::contract::{
-    Bind, CaptionInk, Gap, GlyphColon, LinkLabelInk, LinkLabelUnderline, MoveBandCursor, Props as _, QuietHeader, SectionRhythm, Show as _,
-    ShowContainer as _, Trigger,
+    CaptionInk, GlyphColon, LinkLabelInk, LinkLabelUnderline, MoveBandCursor, PaneEdge, Props as _, QuietHeader, SectionRhythm, ShellPane,
+    ShowContainer as _,
 };
 use craft::ui::docking::{FloatingGroupLook, IconGroupSeparator};
-use craft::ui::layout_components::Row;
 use craft::ui::list::{CommandHighlight, ThumbRows};
-use craft::ui::menu::{Menu as UiMenu, MenuTitleLook, MenuTitlePad};
+use craft::ui::menu::{MenuTitleLook, MenuTitlePad};
 use craft::ui::patterns::form_dialogs::PresetCardLook;
 use craft::ui::primitives::DrawingCursorLook;
 use craft::ui::runtime::commands::CommandInput;
@@ -31,7 +28,8 @@ use craft::ui::runtime::cursor::ToolCursorSize;
 use craft::ui::runtime::env::{Env, ScrubDrags, WordsOverride, with_env};
 use craft::ui::runtime::frame::FrameOutput;
 use craft::ui::sections::{DialogButtonLook, QuietTitleRow};
-use craft::ui::style::{ModalBackdrop, StyleCx, TrackFill, Variant};
+use craft::ui::shell::{ShellRegion, ShellWords};
+use craft::ui::style::{ModalBackdrop, StyleCx, TrackFill};
 use craft::ui::tabs::{DocumentTabLook, TabCloseLook, TabTitleWidth};
 use craft::ui::text::{NumberLook, NumberPrecision};
 use egui::{Rect, Ui, UiBuilder};
@@ -40,17 +38,14 @@ use vectorcraft_engine::{Session, studio};
 
 use super::{VectorcraftApp, chrome, dialogs, edits, font_menu, menus, panel_docking, shortcuts, view};
 use crate::Services;
+use crate::theme::Brightness;
 
 /// Image cache budget (bytes) in low-spec mode (64 MiB).
 const LOW_SPEC_IMAGE_CACHE_BYTES: usize = 64 << 20;
 /// Undo history budget (bytes) in low-spec mode (64 MiB).
 const LOW_SPEC_HISTORY_BUDGET: usize = 64 << 20;
-/// Height of the compact embedded Vector utility strip in points.
-const EMBEDDED_MENU_HEIGHT: f32 = 30.0;
 /// Height of the embedded Control bar strip in points.
 const EMBEDDED_CONTROL_HEIGHT: f32 = 34.0;
-/// Height of the embedded status bar strip in points: fits `BarKind::Status` controls + vertical padding without clipping.
-const EMBEDDED_STATUS_HEIGHT: f32 = 34.0;
 
 impl VectorcraftApp {
     /// Host the app inside CoCut's window (`true`) or run it standalone (`false`, default).
@@ -63,7 +58,7 @@ impl VectorcraftApp {
             self.session.prefs.auto_collapse_icon_panels = true;
             self.session.prefs.show_tool_tips = true;
             self.session.prefs.show_tool_cards = true;
-            self.session.prefs.ui_brightness = "dark".into();
+            self.sync_host_brightness(Brightness::MediumDark);
             if !self.ui.dock_workspace.layout().floating.is_empty() {
                 Arc::make_mut(&mut self.ui.dock_workspace).replace(panel_docking::default_workspace(&[]));
             }
@@ -76,9 +71,15 @@ impl VectorcraftApp {
     /// Embedded: follow the host's dark (`true`) or light (`false`) theme without touching the
     /// shared `egui::Context` visuals.
     pub fn sync_host_theme(&mut self, dark: bool) {
-        if self.host_dark_theme != Some(dark) {
-            self.host_dark_theme = Some(dark);
-            self.session.prefs.ui_brightness = if dark { "dark".into() } else { "light".into() };
+        self.sync_host_brightness(if dark { Brightness::MediumDark } else { Brightness::Light });
+    }
+
+    /// Embedded: follow the host's interface brightness, one of the four the suite's Pro themes have.
+    pub fn sync_host_brightness(&mut self, brightness: Brightness) {
+        if self.host_brightness != Some(brightness) {
+            self.host_brightness = Some(brightness);
+            self.session.prefs.ui_brightness = brightness.id().into();
+            self.ui.brightness = brightness;
         }
     }
 
@@ -178,68 +179,9 @@ impl VectorcraftApp {
         let mut top = full.top();
         let mut bottom = full.bottom();
 
-        // 1. Compact embedded Vector utility strip: folds the redundant full-width File/Edit/...
-        // menu bar into a single compact "Menu" button so CoCut's top chrome stays clean.
-        let menu_rect = Rect::from_min_max(egui::pos2(full.left(), top), egui::pos2(full.right(), (top + EMBEDDED_MENU_HEIGHT).min(bottom)));
-        top = menu_rect.bottom();
-        if menu_rect.height() >= 4.0 {
-            ui.painter().rect_filled(menu_rect, 0.0, bar_bg);
-            ui.painter().hline(menu_rect.x_range(), menu_rect.bottom(), egui::Stroke::new(1.0, rule));
-            let mut bar_ui = ui.new_child(UiBuilder::new().max_rect(menu_rect.shrink2(egui::vec2(8.0, 2.0))).id_salt("vector-embedded-menubar"));
-            bar_ui.set_clip_rect(menu_rect.intersect(ui.clip_rect()));
-            bar_ui.horizontal_centered(|ui| {
-                let menu_btn = Button::new("Vector Menu")
-                    .icon(IconId::new("menu"))
-                    .trailing_icon(IconId::new("chevron-down"))
-                    .variant(Variant::GHOST)
-                    .tooltip("Open Vector studio menus (File, Edit, Object, Type, Select, Effect, View, Window)")
-                    .show(ui);
-                if menu_btn.clicked() {
-                    crate::scripts_menu::refresh(self, ui.ctx());
-                }
-                let menu_nodes: Vec<MenuNode> = self
-                    .menus
-                    .laid
-                    .menus
-                    .iter()
-                    .map(|m| MenuNode::submenu(m.title.clone(), m.children.clone()))
-                    .collect();
-                UiMenu::new("Vector Menu").opened_by(&menu_btn, Trigger::Click).show(ui, |ui, _| {
-                    menu_context::rows(ui, &menu_nodes);
-                });
+        // The menus are in the host's own menu row (`VectorHost::menu_bar`): the workspace starts with the Control bar.
 
-                let mut labels_on = self.session.prefs.tool_group_labels;
-                let labels_before = labels_on;
-                ToggleButton::new("Labels", Bind::bound(&mut labels_on))
-                    .size(ControlSize::Sm)
-                    .tooltip("Show or hide tool category labels in the toolbar")
-                    .show(ui);
-                if labels_on != labels_before {
-                    self.session.prefs.tool_group_labels = labels_on;
-                }
-
-                let mut ctrl_on = self.ui.control_bar;
-                let ctrl_before = ctrl_on;
-                ToggleButton::new("Control Bar", Bind::bound(&mut ctrl_on))
-                    .size(ControlSize::Sm)
-                    .tooltip("Show or hide the contextual tool Control bar")
-                    .show(ui);
-                if ctrl_on != ctrl_before {
-                    self.ui.control_bar = ctrl_on;
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    Row::new().gap(Gap::Item).show(ui, |ui, _| {
-                        crate::workspaces::switcher(self, ui);
-                        IconButton::command(IconId::new("search"), "help.commandPalette")
-                            .label(tl!("Search commands"))
-                            .show(ui);
-                    });
-                });
-            });
-        }
-
-        // 2. Optional Vector Control bar.
+        // 1. Optional Vector Control bar.
         if self.ui.control_bar && bottom - top > EMBEDDED_CONTROL_HEIGHT + 64.0 {
             let ctrl_rect = Rect::from_min_max(egui::pos2(full.left(), top), egui::pos2(full.right(), top + EMBEDDED_CONTROL_HEIGHT));
             top = ctrl_rect.bottom();
@@ -250,16 +192,17 @@ impl VectorcraftApp {
             chrome::control_bar(self, &mut ctrl_ui);
         }
 
-        // 3. Optional bottom status bar.
-        let status_rect = if self.ui.status_bar && bottom - top > EMBEDDED_STATUS_HEIGHT + 64.0 {
-            let r = Rect::from_min_max(egui::pos2(full.left(), bottom - EMBEDDED_STATUS_HEIGHT), egui::pos2(full.right(), bottom));
+        // 2. Optional bottom status bar, as tall as the window's other studios' one.
+        let status_height = env.tokens.size.bar.status;
+        let status_rect = if self.ui.status_bar && bottom - top > status_height + 64.0 {
+            let r = Rect::from_min_max(egui::pos2(full.left(), bottom - status_height), egui::pos2(full.right(), bottom));
             bottom = r.top();
             Some(r)
         } else {
             None
         };
 
-        // 4. Center dock area (Tools rail + Canvas + Properties/Layers/Swatches).
+        // 3. Center dock area (Tools rail + Canvas + Properties/Layers/Swatches).
         let body_rect = Rect::from_min_max(egui::pos2(full.left(), top), egui::pos2(full.right(), bottom.max(top)));
         {
             let mut body_ui = ui.new_child(UiBuilder::new().max_rect(body_rect).id_salt("vector-embedded-dock"));
@@ -271,17 +214,9 @@ impl VectorcraftApp {
         }
 
         if let Some(status_rect) = status_rect {
-            ui.painter().rect_filled(status_rect, 0.0, bar_bg);
-            ui.painter().hline(status_rect.x_range(), status_rect.top(), egui::Stroke::new(1.0, rule));
-            let inner = Rect::from_min_max(
-                egui::pos2(status_rect.left() + 4.0, status_rect.top() + 1.0),
-                egui::pos2((status_rect.right() - 4.0).max(status_rect.left() + 4.0), status_rect.bottom()),
-            );
-            let mut status_ui = ui.new_child(UiBuilder::new().max_rect(inner).id_salt("vector-embedded-statusbar"));
-            status_ui.set_clip_rect(status_rect.intersect(ui.clip_rect()));
-            status_ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                chrome::status_bar(self, ui);
-            });
+            // A pane of its own height: the bar fills it and centres its controls there, as in the Photo studio.
+            let pane = ShellPane::new("vector-embedded-statusbar").edge(PaneEdge::Bottom).at(status_rect);
+            ShellRegion::chrome(pane).label(env.words::<ShellWords>().status.clone()).show(ui, |ui, _| chrome::status_bar(self, ui));
         }
     }
 }
@@ -318,6 +253,26 @@ impl VectorHost {
     /// Follow CoCut's dark (`true`) or light (`false`) theme.
     pub fn sync_host_theme(&mut self, dark: bool) {
         self.app.sync_host_theme(dark);
+    }
+
+    /// Follow the host's interface brightness.
+    pub fn sync_host_brightness(&mut self, brightness: Brightness) {
+        self.app.sync_host_brightness(brightness);
+    }
+
+    /// Draw Illustration's menu bar inside `ui`, over the menu model the workspace itself runs.
+    pub fn menu_bar(&mut self, ui: &mut Ui) {
+        let app = &mut self.app;
+        let alt_keys = app.session.prefs.alt_selects_menu_bar;
+        if MenuBarUi::new(&app.menus.laid).alt_keys(alt_keys).show(ui).opened {
+            // A menu opened: File › Scripts lists the Scripts folder as it is now.
+            crate::scripts_menu::refresh(app, ui.ctx());
+        }
+    }
+
+    /// What closing the host's window does to the open illustrations: unsaved ones are asked about first (`Hold`).
+    pub fn close_decision(&mut self) -> craft::ui::shell::embed::CloseDecision {
+        self.app.close_decision()
     }
 
     /// Supply Vector's command catalog and consume fired/dimmed commands during CoCut's
@@ -638,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    fn host_embedded_defaults_fix_icons_tooltips_flyouts_and_status_height() {
+    fn host_embedded_defaults_fix_icons_tooltips_and_flyouts() {
         let host = VectorHost::new();
         assert!(host.app().embedded);
         assert!(host.app().ui.open_panel.is_none());
@@ -646,8 +601,7 @@ mod tests {
         assert!(host.app().session.prefs.auto_collapse_icon_panels);
         assert!(host.app().session.prefs.show_tool_tips);
         assert!(host.app().session.prefs.show_tool_cards);
-        assert_eq!(host.app().session.prefs.ui_brightness, "dark");
-        assert!(EMBEDDED_STATUS_HEIGHT >= 32.0);
+        assert_eq!(host.app().session.prefs.ui_brightness, "mediumDark", "the suite's Pro Medium Gray");
         let icons = crate::icons::ToolIcons::of(&host.app().session.prefs);
         for (_, slots) in crate::toolbar::BASIC {
             for group in *slots {

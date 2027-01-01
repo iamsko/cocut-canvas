@@ -77,16 +77,19 @@ impl PhotocraftApp {
         crate::panel_docking::dock_key(self.embedded)
     }
 
-    /// Embedded: follow the host's dark (`true`) or light (`false`) theme by updating only Photo's
-    /// internal design tokens without modifying the host's global egui `Visuals` or `Style`.
+    /// Embedded: show the dark (`true`) or light (`false`) theme the preferences hold for that mode: Pro (Medium
+    /// Gray) and Pro (Light) until the user picks others. Only the design tokens change, never the host's global egui
+    /// `Visuals` or `Style`. A theme of that mode already on screen stays.
     pub fn sync_host_theme(&mut self, dark: bool) {
-        if self.host_theme_dark == Some(dark) {
-            return;
-        }
-        self.host_theme_dark = Some(dark);
-        let chosen = if dark { theme::AppTheme::studio() } else { theme::AppTheme::studio_light() };
         let ctx = self.ctx().clone();
-        self.apply_theme(&ctx, chosen);
+        if self.ui.theme.is_dark() != dark {
+            let mode = if dark { "dark" } else { "light" };
+            if let Err(e) = self.run("prefs.set", serde_json::json!({"path": "interface.appearanceMode", "value": mode})) {
+                self.ui.status = e;
+                return;
+            }
+        }
+        crate::prefs_ui::show_selected_theme(self, &ctx);
     }
 
     /// Embedded `raw_input_hook`: input preparation without the runtime's `before_input` (the host
@@ -208,6 +211,15 @@ pub struct PhotoHost {
     ctx: egui::Context,
     wgpu: Option<eframe::egui_wgpu::RenderState>,
     studio_dir: Option<PathBuf>,
+    /// The platform services the app gets when it is created.
+    services: Services,
+    /// The host draws Photo's menus in its own bar ([`PhotoHost::menu_bar`]).
+    menus_hosted: bool,
+    /// A theme the host picked before the app was created.
+    picked_theme: Option<theme::AppTheme>,
+    /// The documents, with their revisions, that the user let the window close with.
+    close_allowed_for: Option<Vec<(u64, u64)>>,
+    /// The mode the host asked for before the app was created; `None` follows the preferences.
     host_dark: Option<bool>,
     low_spec: bool,
     pending_manifest: Option<Value>,
@@ -217,7 +229,112 @@ pub struct PhotoHost {
 impl PhotoHost {
     /// Create a lazy embedded Photo studio host bound to CoCut's shared `egui::Context`.
     pub fn new(ctx: egui::Context) -> Self {
-        Self { ctx, wgpu: None, studio_dir: None, host_dark: Some(true), low_spec: false, pending_manifest: None, app: None }
+        Self {
+            ctx,
+            wgpu: None,
+            studio_dir: None,
+            services: Services::default(),
+            menus_hosted: false,
+            picked_theme: None,
+            close_allowed_for: None,
+            host_dark: None,
+            low_spec: false,
+            pending_manifest: None,
+            app: None,
+        }
+    }
+
+    /// Give Photo its platform services (file panels, codecs, preferences store, clipboard). They go to the app when
+    /// it is created, so call this before the studio is first shown.
+    pub fn with_services(mut self, services: Services) -> Self {
+        self.services = services;
+        self
+    }
+
+    /// The host draws Photo's menus in its own menu row with [`menu_bar`](Self::menu_bar), so Photo draws no menu
+    /// strip of its own.
+    pub fn with_hosted_menus(mut self) -> Self {
+        self.menus_hosted = true;
+        self
+    }
+
+    /// Draw Photo's menu bar inside `ui`: the same menu model, shortcuts and overflow as in the standalone app.
+    pub fn menu_bar(&mut self, ui: &mut egui::Ui) {
+        crate::menus::menu_bar(self.ensure_app(), ui);
+    }
+
+    /// The theme Photo shows, or will show once it is created: the one the saved preferences select.
+    pub fn theme(&self) -> theme::AppTheme {
+        if let Some(app) = self.app.as_ref() {
+            return app.ui.theme.clone();
+        }
+        if let Some(picked) = &self.picked_theme {
+            return picked.clone();
+        }
+        let saved = self.services.settings.as_ref().map(|(store, _)| &store.get().prefs.interface);
+        let system = self.ctx.system_theme();
+        crate::prefs_ui::saved_palette(saved, self.host_dark, system)
+    }
+
+    /// Show `theme` and save it as the choice of its mode, like a pick in Preferences › Interface. The host restyles
+    /// the shared context itself ([`theme::apply`]).
+    pub fn set_theme(&mut self, theme: theme::AppTheme) {
+        if let Some(app) = self.app.as_mut() {
+            let ctx = self.ctx.clone();
+            app.set_theme(&ctx, theme);
+        } else {
+            self.picked_theme = Some(theme);
+        }
+    }
+
+    /// The screen mode Photo is in (F, View › Screen Mode). The embedded shell changes only its own region: the host
+    /// brings its window to the mode and hides its own bars in the body-only ones.
+    pub fn screen_mode(&self) -> craft::ui::shell::ScreenMode {
+        self.app.as_ref().map(|app| app.ui.view.screen_mode).unwrap_or_default()
+    }
+
+    /// Return to the standard screen mode, e.g. after the system took the window out of full screen.
+    pub fn leave_full_screen(&mut self) {
+        if let Some(app) = self.app.as_mut() {
+            app.ui.view.screen_mode = craft::ui::shell::ScreenMode::Standard;
+        }
+    }
+
+    /// What closing the host's window does to Photo's documents: unsaved ones are asked about first (`Hold`), and the
+    /// close Photo asks for after the answers comes through [`take_close_request`](Self::take_close_request).
+    ///
+    /// The answers hold for the documents they were given about. When another studio keeps the window open after them,
+    /// a later close asks again about a document opened or edited since.
+    pub fn close_decision(&mut self) -> craft::ui::shell::embed::CloseDecision {
+        let Some(app) = self.app.as_mut() else { return craft::ui::shell::embed::CloseDecision::Close };
+        if app.allow_close && !app.window_lost() {
+            let documents: Vec<(u64, u64)> = app.session.documents().iter().map(|d| (d.doc.id.0, d.revision)).collect();
+            if *self.close_allowed_for.get_or_insert_with(|| documents.clone()) != documents {
+                app.allow_close = false;
+                self.close_allowed_for = None;
+            }
+        }
+        crate::discard_ui::close_decision(app)
+    }
+
+    /// The input of the coming frame while Photo has the keyboard ([`PhotocraftApp::frame_input_embedded`]).
+    pub fn frame_input_embedded(
+        &mut self,
+        ctx: &egui::Context,
+        output: craft::ui::runtime::frame::FrameOutput,
+        raw: &egui::RawInput,
+    ) -> craft::ui::runtime::frame::FrameInput {
+        self.ensure_app().frame_input_embedded(ctx, output, raw)
+    }
+
+    /// The input of the coming frame while another studio has the keyboard
+    /// ([`PhotocraftApp::frame_input_for_neighbor`]).
+    pub fn frame_input_for_neighbor(
+        &mut self,
+        ctx: &egui::Context,
+        commands: craft::ui::runtime::commands::CommandInput,
+    ) -> craft::ui::runtime::frame::FrameInput {
+        self.ensure_app().frame_input_for_neighbor(ctx, commands)
     }
 
     /// Attach CoCut's shared wgpu `RenderState` (applied lazily on first initialization).
@@ -244,9 +361,11 @@ impl PhotoHost {
 
     /// Follow CoCut's dark (`true`) or light (`false`) theme without restyling the host's context.
     pub fn sync_host_theme(&mut self, dark: bool) {
-        self.host_dark = Some(dark);
         if let Some(app) = self.app.as_mut() {
             app.sync_host_theme(dark);
+        } else {
+            self.host_dark = Some(dark);
+            self.picked_theme = None;
         }
     }
 
@@ -461,12 +580,25 @@ impl PhotoHost {
         let host_dark = self.host_dark;
         let low_spec = self.low_spec;
         let studio_dir = &self.studio_dir;
+        let services = &mut self.services;
+        let menus_hosted = self.menus_hosted;
+        let picked_theme = &mut self.picked_theme;
         let pending_manifest = &mut self.pending_manifest;
         let app = self.app.get_or_insert_with(|| {
             crate::icons::register();
             egui_extras::install_image_loaders(ctx);
-            let mut app = PhotocraftApp::with_context(ctx.clone(), Session::new(), Services::default()).with_embedded(true);
-            app.sync_host_theme(host_dark.unwrap_or(true));
+            let mut app = PhotocraftApp::with_context(ctx.clone(), Session::new(), std::mem::take(services)).with_embedded(true);
+            app.ui.panels.menu_bar = !menus_hosted;
+            // The saved theme is on screen from the first frame, not only after the first tick.
+            crate::prefs_ui::show_selected_theme(&mut app, ctx);
+            if let Some(dark) = host_dark {
+                app.sync_host_theme(dark);
+            }
+            if let Some(picked) = picked_theme.take() {
+                app.set_theme(ctx, picked);
+            }
+            let shown = app.ui.theme.clone();
+            app.apply_theme(ctx, shown);
             if let Some(rs) = wgpu.clone() {
                 app.set_wgpu(rs);
             }
@@ -536,6 +668,51 @@ mod tests {
         assert_eq!(ctx.global_style().visuals.panel_fill, panel_before);
         assert_eq!(ctx.options(|o| o.theme_preference), pref_before);
         assert!(theme::Tokens::get(&ctx).dark());
+    }
+
+    /// The Pro palette is what Photo publishes the moment it exists, before any tick, and what each toggle of the
+    /// host's mode gives; the tick that follows the preferences leaves it alone.
+    #[test]
+    fn embedded_photo_starts_in_pro_medium_gray_and_keeps_pro_after_toggles() {
+        let ctx = egui::Context::default();
+        let mut host = PhotoHost::new(ctx.clone());
+        assert!(host.theme() == theme::AppTheme::pro_medium(), "before the app exists");
+        let _ = host.app_mut();
+        let medium = theme::AppTheme::pro_medium().tokens();
+        assert_eq!(medium.chrome, egui::Color32::from_rgb(0x53, 0x53, 0x53));
+        assert_eq!(medium.canvas, egui::Color32::from_rgb(0x28, 0x28, 0x28));
+        assert_eq!(theme::Tokens::get(&ctx), medium, "first draw");
+        for (dark, want) in [(false, theme::AppTheme::pro_light()), (true, theme::AppTheme::pro_medium())] {
+            host.sync_host_theme(dark);
+            assert_eq!(theme::Tokens::get(&ctx), want.tokens(), "toggle to dark={dark}");
+            crate::prefs_ui::tick(host.app_mut(), &ctx, web_time::Instant::now());
+            assert_eq!(theme::Tokens::get(&ctx), want.tokens(), "the preference tick after the toggle to dark={dark}");
+            assert!(host.theme() == want);
+        }
+    }
+
+    /// A brightness the user chose is theirs: returning to its mode brings it back, not the default.
+    #[test]
+    fn a_picked_brightness_survives_the_host_toggle() {
+        let ctx = egui::Context::default();
+        let mut host = PhotoHost::new(ctx.clone());
+        host.set_theme(theme::AppTheme::pro());
+        assert!(host.theme() == theme::AppTheme::pro(), "picked before the first draw");
+        let _ = host.app_mut();
+        assert!(host.theme() == theme::AppTheme::pro());
+        host.sync_host_theme(true);
+        assert!(host.theme() == theme::AppTheme::pro());
+        host.sync_host_theme(false);
+        host.sync_host_theme(true);
+        assert!(host.theme() == theme::AppTheme::pro());
+    }
+
+    /// With the menus in the host's row Photo draws no second strip, and keeps its own where a host draws none.
+    #[test]
+    fn hosted_menus_leave_no_menu_strip_in_photo() {
+        let ctx = egui::Context::default();
+        assert!(PhotoHost::new(ctx.clone()).app_mut().ui.panels.menu_bar);
+        assert!(!PhotoHost::new(ctx).with_hosted_menus().app_mut().ui.panels.menu_bar);
     }
 
     #[test]

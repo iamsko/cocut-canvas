@@ -23,18 +23,52 @@ use crate::preflight_pdf::{
 use crate::text_flow::layout_text_in_frame;
 use crate::video_bridge::{EditTimelinePlan, VideoExportConfig, build_video_timeline_plan};
 
-// CoCut Dark Studio palette (consistent across all CoCut studios).
-const BG_PASTEBOARD: Color32 = Color32::from_rgb(0x13, 0x15, 0x19);
-const BG_PANEL: Color32 = Color32::from_rgb(0x1a, 0x1c, 0x21);
-const BG_HEADER: Color32 = Color32::from_rgb(0x20, 0x23, 0x29);
-const BG_CARD: Color32 = Color32::from_rgb(0x23, 0x26, 0x2e);
-const BORDER_SUBTLE: Color32 = Color32::from_rgb(0x32, 0x36, 0x40);
-const INK_PRIMARY: Color32 = Color32::from_rgb(0xe8, 0xeb, 0xf0);
-const INK_MUTED: Color32 = Color32::from_rgb(0x95, 0x9d, 0xab);
-const ACCENT_BLUE: Color32 = Color32::from_rgb(0x4c, 0x82, 0xc9);
-const ACCENT_WARN: Color32 = Color32::from_rgb(0xd4, 0x9b, 0x4b);
+/// The panel's colours: those of the `egui` visuals the host set, so it matches the window in every brightness.
+#[derive(Clone, Copy)]
+struct Look {
+    /// The text.
+    ink: Color32,
+    /// Labels and notes.
+    muted: Color32,
+    /// Hairlines.
+    rule: Color32,
+    /// Fields, tracks and list cards.
+    field: Color32,
+    /// What is on or chosen.
+    accent: Color32,
+    /// Text on `accent`.
+    on_accent: Color32,
+    /// Warnings.
+    warn: Color32,
+    /// Errors.
+    error: Color32,
+    /// Header and status strips, and the side columns.
+    bar: Color32,
+    /// The ground around the page: a step darker than the panels.
+    pasteboard: Color32,
+}
+
+impl Look {
+    fn of(ui: &egui::Ui) -> Self {
+        let v = ui.visuals();
+        Self {
+            ink: v.widgets.inactive.fg_stroke.color,
+            muted: v.widgets.noninteractive.fg_stroke.color,
+            rule: v.widgets.noninteractive.bg_stroke.color,
+            field: v.extreme_bg_color,
+            accent: v.selection.bg_fill,
+            on_accent: v.selection.stroke.color,
+            warn: v.warn_fg_color,
+            error: v.error_fg_color,
+            bar: v.panel_fill,
+            pasteboard: v.panel_fill.lerp_to_gamma(Color32::BLACK, if v.dark_mode { 0.4 } else { 0.15 }),
+        }
+    }
+}
 const ACCENT_OK: Color32 = Color32::from_rgb(0x58, 0x94, 0x7b);
-const ACCENT_ERR: Color32 = Color32::from_rgb(0xd9, 0x5b, 0x5b);
+/// The marks drawn on the page itself, whose paper the host's theme does not change.
+const PAGE_RULE: Color32 = Color32::from_rgb(0x32, 0x36, 0x40);
+const PAGE_ERROR: Color32 = Color32::from_rgb(0xd9, 0x5b, 0x5b);
 const GUIDE_BLEED: Color32 = Color32::from_rgb(0xc8, 0x5a, 0x72);
 const GUIDE_MARGIN: Color32 = Color32::from_rgb(0x5b, 0x7f, 0xb8);
 const GUIDE_COLUMN: Color32 = Color32::from_rgba_premultiplied(76, 130, 201, 42);
@@ -130,6 +164,7 @@ impl LayoutDeckUi {
 
     /// Render the studio inside an embedded host `egui::Ui` with deterministic zero-clipping layout.
     pub fn show_in_ui(&mut self, ui: &mut egui::Ui) {
+        let look = Look::of(ui);
         self.handle_shortcuts(ui.ctx());
         self.clamp_selection();
         self.advance_presentation(ui.ctx());
@@ -138,7 +173,7 @@ impl LayoutDeckUi {
         if full.width() < 80.0 || full.height() < 80.0 {
             return;
         }
-        ui.painter().rect_filled(full, 0.0, BG_PASTEBOARD);
+        ui.painter().rect_filled(full, 0.0, look.pasteboard);
 
         let top_h = 36.0_f32.min(full.height() * 0.2);
         let status_h = 28.0_f32.min(full.height() * 0.15);
@@ -155,20 +190,20 @@ impl LayoutDeckUi {
         let canvas_rect = Rect::from_min_max(pos2(left_rect.right(), body_top), pos2(right_rect.left(), body_bottom));
 
         // Top toolbar
-        ui.painter().rect_filled(top_rect, 0.0, BG_HEADER);
-        ui.painter().hline(top_rect.x_range(), top_rect.bottom(), Stroke::new(1.0, BORDER_SUBTLE));
+        ui.painter().rect_filled(top_rect, 0.0, look.bar);
+        ui.painter().hline(top_rect.x_range(), top_rect.bottom(), Stroke::new(1.0, look.rule));
         let mut top_ui = child_ui(ui, top_rect.shrink2(vec2(10.0, 5.0)), "layoutdeck.topbar");
         self.draw_top_bar(&mut top_ui);
 
         // Left filmstrip
-        ui.painter().rect_filled(left_rect, 0.0, BG_PANEL);
-        ui.painter().vline(left_rect.right(), left_rect.y_range(), Stroke::new(1.0, BORDER_SUBTLE));
+        ui.painter().rect_filled(left_rect, 0.0, look.bar);
+        ui.painter().vline(left_rect.right(), left_rect.y_range(), Stroke::new(1.0, look.rule));
         let mut left_ui = child_ui(ui, left_rect.shrink2(vec2(8.0, 8.0)), "layoutdeck.filmstrip");
         self.draw_filmstrip(&mut left_ui);
 
         // Right inspector
-        ui.painter().rect_filled(right_rect, 0.0, BG_PANEL);
-        ui.painter().vline(right_rect.left(), right_rect.y_range(), Stroke::new(1.0, BORDER_SUBTLE));
+        ui.painter().rect_filled(right_rect, 0.0, look.bar);
+        ui.painter().vline(right_rect.left(), right_rect.y_range(), Stroke::new(1.0, look.rule));
         let mut right_ui = child_ui(ui, right_rect.shrink2(vec2(10.0, 8.0)), "layoutdeck.inspector");
         self.draw_inspector(&mut right_ui);
 
@@ -179,8 +214,8 @@ impl LayoutDeckUi {
         }
 
         // Bottom status bar
-        ui.painter().rect_filled(status_rect, 0.0, BG_HEADER);
-        ui.painter().hline(status_rect.x_range(), status_rect.top(), Stroke::new(1.0, BORDER_SUBTLE));
+        ui.painter().rect_filled(status_rect, 0.0, look.bar);
+        ui.painter().hline(status_rect.x_range(), status_rect.top(), Stroke::new(1.0, look.rule));
         let mut status_ui = child_ui(ui, status_rect.shrink2(vec2(10.0, 4.0)), "layoutdeck.statusbar");
         self.draw_status_bar(&mut status_ui);
     }
@@ -260,12 +295,13 @@ impl LayoutDeckUi {
     }
 
     fn draw_top_bar(&mut self, ui: &mut egui::Ui) {
+        let look = Look::of(ui);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Layout & Deck").strong().color(INK_PRIMARY).size(12.5));
+            ui.label(RichText::new("Layout & Deck").strong().color(look.ink).size(12.5));
             ui.separator();
 
             if ui
-                .button(RichText::new(self.doc.preset.label()).color(INK_PRIMARY).size(11.0))
+                .button(RichText::new(self.doc.preset.label()).color(look.ink).size(11.0))
                 .on_hover_text("Document Preset — Click to cycle Print (A4/Letter/Magazine/Poster) and Deck (16:9/9:16) formats")
                 .clicked()
             {
@@ -311,15 +347,15 @@ impl LayoutDeckUi {
             if ui.small_button("-").on_hover_text("Zoom Out — Decreases canvas magnification").clicked() {
                 self.zoom = (self.zoom - 0.15).clamp(0.35, 3.0);
             }
-            ui.label(RichText::new(format!("{:.0}%", self.zoom * 100.0)).color(INK_MUTED).size(11.0));
+            ui.label(RichText::new(format!("{:.0}%", self.zoom * 100.0)).color(look.muted).size(11.0));
             if ui.small_button("+").on_hover_text("Zoom In — Increases canvas magnification").clicked() {
                 self.zoom = (self.zoom + 0.15).clamp(0.35, 3.0);
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let video_btn = egui::Button::new(RichText::new("Turn into Video").color(INK_PRIMARY).size(11.0))
-                    .fill(ACCENT_BLUE)
-                    .corner_radius(CornerRadius::same(4));
+                let video_btn = egui::Button::new(RichText::new("Turn into Video").color(look.on_accent).size(11.0))
+                    .fill(look.accent)
+                    .corner_radius(CornerRadius::same(2));
                 if ui
                     .add(video_btn)
                     .on_hover_text("Turn Deck into Narrated Video — Exports timed slides, Magic Move segments, voiceover cues, and captions for CoCut Edit")
@@ -329,7 +365,7 @@ impl LayoutDeckUi {
                 }
 
                 if ui
-                    .button(RichText::new("Export PDF").color(INK_PRIMARY).size(11.0))
+                    .button(RichText::new("Export PDF").color(look.ink).size(11.0))
                     .on_hover_text("Export Vector PDF 1.4 (Ctrl+E) — Writes multi-page vector PDF with optional bleed and crop marks")
                     .clicked()
                 {
@@ -338,7 +374,7 @@ impl LayoutDeckUi {
 
                 let play_lbl = if self.presentation_playing { "Pause" } else { "Present" };
                 if ui
-                    .button(RichText::new(play_lbl).color(INK_PRIMARY).size(11.0))
+                    .button(RichText::new(play_lbl).color(look.ink).size(11.0))
                     .on_hover_text("Presentation Player (Space) — Plays live Magic Move transitions across slides")
                     .clicked()
                 {
@@ -349,21 +385,22 @@ impl LayoutDeckUi {
     }
 
     fn draw_status_bar(&self, ui: &mut egui::Ui) {
+        let look = Look::of(ui);
         ui.horizontal_centered(|ui| {
             let page_info = if self.doc.pages.is_empty() {
                 "No pages".to_owned()
             } else {
                 format!("Page {} / {}", self.selected_page + 1, self.doc.pages.len())
             };
-            ui.label(RichText::new(page_info).color(INK_PRIMARY).size(11.0));
+            ui.label(RichText::new(page_info).color(look.ink).size(11.0));
             ui.separator();
-            ui.add(egui::Label::new(RichText::new(&self.status_message).color(INK_MUTED).size(11.0)).truncate());
+            ui.add(egui::Label::new(RichText::new(&self.status_message).color(look.muted).size(11.0)).truncate());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(ref rep) = self.last_preflight {
                     let (txt, col) = if rep.passed {
                         (format!("Preflight OK ({} warn)", rep.warning_count), ACCENT_OK)
                     } else {
-                        (format!("Preflight: {} err, {} warn", rep.error_count, rep.warning_count), ACCENT_ERR)
+                        (format!("Preflight: {} err, {} warn", rep.error_count, rep.warning_count), look.error)
                     };
                     ui.label(RichText::new(txt).color(col).size(11.0));
                 }
@@ -372,8 +409,9 @@ impl LayoutDeckUi {
     }
 
     fn draw_filmstrip(&mut self, ui: &mut egui::Ui) {
+        let look = Look::of(ui);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("PAGES & SLIDES").color(INK_MUTED).size(10.5).strong());
+            ui.label(RichText::new("PAGES & SLIDES").color(look.muted).size(10.5).strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
                     .small_button("+")
@@ -397,6 +435,7 @@ impl LayoutDeckUi {
     }
 
     fn draw_thumbnail_card(&mut self, ui: &mut egui::Ui, idx: usize) {
+        let look = Look::of(ui);
         let Some(page) = self.doc.pages.get(idx) else { return };
         let selected = self.selected_page == idx;
         let card_w = (ui.available_width() - 2.0).max(110.0);
@@ -410,11 +449,11 @@ impl LayoutDeckUi {
             self.magic_move_t = 0.0;
         }
 
-        let border_col = if selected { ACCENT_BLUE } else { BORDER_SUBTLE };
-        ui.painter().rect_filled(rect, CornerRadius::same(5), BG_CARD);
+        let border_col = if selected { look.accent } else { look.rule };
+        ui.painter().rect_filled(rect, CornerRadius::same(2), look.field);
         ui.painter().rect_stroke(
             rect,
-            CornerRadius::same(5),
+            CornerRadius::same(2),
             Stroke::new(if selected { 1.5 } else { 1.0 }, border_col),
             StrokeKind::Inside,
         );
@@ -448,18 +487,19 @@ impl LayoutDeckUi {
             Align2::LEFT_CENTER,
             label,
             FontId::proportional(10.5),
-            if selected { INK_PRIMARY } else { INK_MUTED },
+            if selected { look.ink } else { look.muted },
         );
     }
 
     fn draw_canvas(&mut self, ui: &mut egui::Ui) {
+        let look = Look::of(ui);
         let avail = ui.available_rect_before_wrap();
         let (rect, resp) = ui.allocate_exact_size(avail.size(), Sense::click());
         let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, BG_PASTEBOARD);
+        painter.rect_filled(rect, 0.0, look.pasteboard);
 
         let Some(page) = self.doc.pages.get(self.selected_page) else {
-            painter.text(rect.center(), Align2::CENTER_CENTER, "No pages in document", FontId::proportional(14.0), INK_MUTED);
+            painter.text(rect.center(), Align2::CENTER_CENTER, "No pages in document", FontId::proportional(14.0), look.muted);
             return;
         };
 
@@ -475,7 +515,7 @@ impl LayoutDeckUi {
 
         painter.rect_filled(page_rect.translate(vec2(0.0, 4.0)), 2.0, Color32::from_rgba_premultiplied(0, 0, 0, 95));
         painter.rect_filled(page_rect, 1.0, to_color32(bg_col));
-        painter.rect_stroke(page_rect, 1.0, Stroke::new(1.0, BORDER_SUBTLE), StrokeKind::Outside);
+        painter.rect_stroke(page_rect, 1.0, Stroke::new(1.0, look.rule), StrokeKind::Outside);
 
         if self.show_bleed && self.doc.bleed_pt > 0.0 {
             let b_px = self.doc.bleed_pt * scale;
@@ -491,7 +531,7 @@ impl LayoutDeckUi {
             let fr = doc_to_screen_rect(page_rect.min, frame.bounds, scale);
             draw_frame_on_canvas(&self.doc, &painter, frame, fr, scale);
             if self.selected_frame_id.as_deref() == Some(frame.id.as_str()) {
-                painter.rect_stroke(fr, 1.0, Stroke::new(1.5, ACCENT_BLUE), StrokeKind::Outside);
+                painter.rect_stroke(fr, 1.0, Stroke::new(1.5, look.accent), StrokeKind::Outside);
             }
             if resp.clicked() {
                 if let Some(pos) = resp.interact_pointer_pos() {
@@ -544,13 +584,14 @@ impl LayoutDeckUi {
     }
 
     fn draw_inspector(&mut self, ui: &mut egui::Ui) {
+        let look = Look::of(ui);
         ui.horizontal(|ui| {
             for tab in InspectorTab::ALL {
                 let active = self.inspector_tab == tab;
-                let fill = if active { ACCENT_BLUE } else { BG_CARD };
-                let btn = egui::Button::new(RichText::new(tab.label()).color(INK_PRIMARY).size(11.0))
+                let fill = if active { look.accent } else { look.field };
+                let btn = egui::Button::new(RichText::new(tab.label()).color(if active { look.on_accent } else { look.ink }).size(11.0))
                     .fill(fill)
-                    .corner_radius(CornerRadius::same(4));
+                    .corner_radius(CornerRadius::same(2));
                 if ui.add(btn).on_hover_text(tab.tooltip()).clicked() {
                     self.inspector_tab = tab;
                 }
@@ -571,7 +612,8 @@ impl LayoutDeckUi {
     }
 
     fn draw_typography_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("FRAME & TYPOGRAPHY").color(INK_MUTED).size(10.5).strong());
+        let look = Look::of(ui);
+        ui.label(RichText::new("FRAME & TYPOGRAPHY").color(look.muted).size(10.5).strong());
         ui.add_space(4.0);
         let Some(page) = self.doc.pages.get_mut(self.selected_page) else { return };
         let frame_opt = match self.selected_frame_id.as_deref() {
@@ -579,32 +621,32 @@ impl LayoutDeckUi {
             None => page.frames.first_mut(),
         };
         let Some(frame) = frame_opt else {
-            ui.label(RichText::new("Select a frame on the canvas to inspect.").color(INK_MUTED).size(11.5));
+            ui.label(RichText::new("Select a frame on the canvas to inspect.").color(look.muted).size(11.5));
             return;
         };
 
-        ui.label(RichText::new(&frame.name).color(INK_PRIMARY).strong().size(12.0));
+        ui.label(RichText::new(&frame.name).color(look.ink).strong().size(12.0));
         ui.horizontal(|ui| {
-            ui.label(RichText::new("X").color(INK_MUTED).size(11.0));
+            ui.label(RichText::new("X").color(look.muted).size(11.0));
             ui.add(egui::DragValue::new(&mut frame.bounds.x).speed(1.0).range(-200.0..=5000.0));
-            ui.label(RichText::new("Y").color(INK_MUTED).size(11.0));
+            ui.label(RichText::new("Y").color(look.muted).size(11.0));
             ui.add(egui::DragValue::new(&mut frame.bounds.y).speed(1.0).range(-200.0..=5000.0));
         });
         ui.horizontal(|ui| {
-            ui.label(RichText::new("W").color(INK_MUTED).size(11.0));
+            ui.label(RichText::new("W").color(look.muted).size(11.0));
             ui.add(egui::DragValue::new(&mut frame.bounds.width).speed(1.0).range(8.0..=5000.0));
-            ui.label(RichText::new("H").color(INK_MUTED).size(11.0));
+            ui.label(RichText::new("H").color(look.muted).size(11.0));
             ui.add(egui::DragValue::new(&mut frame.bounds.height).speed(1.0).range(8.0..=5000.0));
         });
 
         if let FrameKind::Text(ref mut td) = frame.kind {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Columns").color(INK_MUTED).size(11.0));
+                ui.label(RichText::new("Columns").color(look.muted).size(11.0));
                 ui.add(egui::DragValue::new(&mut td.columns).range(1..=6));
             });
             if td.overflow {
-                ui.label(RichText::new("Overflow Warning: text exceeds frame bounds").color(ACCENT_ERR).size(11.0));
+                ui.label(RichText::new("Overflow Warning: text exceeds frame bounds").color(look.error).size(11.0));
             }
             ui.add_space(4.0);
             ui.add(egui::TextEdit::multiline(&mut td.text).desired_rows(5).desired_width(f32::INFINITY));
@@ -612,10 +654,10 @@ impl LayoutDeckUi {
 
         ui.add_space(8.0);
         ui.separator();
-        ui.label(RichText::new("PARAGRAPH STYLES").color(INK_MUTED).size(10.5).strong());
+        ui.label(RichText::new("PARAGRAPH STYLES").color(look.muted).size(10.5).strong());
         for style in &mut self.doc.paragraph_styles {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&style.name).color(INK_PRIMARY).size(11.0));
+                ui.label(RichText::new(&style.name).color(look.ink).size(11.0));
                 ui.add(egui::DragValue::new(&mut style.character.font_size_pt).speed(0.5).range(6.0..=96.0).suffix("pt"));
                 let align_lbl = match style.align {
                     TextAlign::Left => "L",
@@ -636,7 +678,8 @@ impl LayoutDeckUi {
     }
 
     fn draw_masters_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("MASTER PAGE ASSIGNMENT").color(INK_MUTED).size(10.5).strong());
+        let look = Look::of(ui);
+        ui.label(RichText::new("MASTER PAGE ASSIGNMENT").color(look.muted).size(10.5).strong());
         ui.add_space(4.0);
         let active_master = self.doc.pages.get(self.selected_page).and_then(|p| p.master_id.clone());
         let master_ids: Vec<(String, String)> = self.doc.masters.iter().map(|m| (m.id.clone(), m.name.clone())).collect();
@@ -644,7 +687,7 @@ impl LayoutDeckUi {
         for (mid, mname) in &master_ids {
             let is_cur = active_master.as_deref() == Some(mid.as_str());
             if ui
-                .selectable_label(is_cur, RichText::new(mname).color(INK_PRIMARY).size(11.5))
+                .selectable_label(is_cur, RichText::new(mname).color(look.ink).size(11.5))
                 .on_hover_text("Apply Master Page — Inherits headers, footers, {page}/{total} numbers, margins, and columns")
                 .clicked()
             {
@@ -653,7 +696,7 @@ impl LayoutDeckUi {
             }
         }
         if ui
-            .selectable_label(active_master.is_none(), RichText::new("None (Detached)").color(INK_MUTED).size(11.5))
+            .selectable_label(active_master.is_none(), RichText::new("None (Detached)").color(look.muted).size(11.5))
             .clicked()
         {
             let _ = self.doc.apply_master(self.selected_page, None);
@@ -663,15 +706,15 @@ impl LayoutDeckUi {
             if let Some(master) = self.doc.masters.iter_mut().find(|m| m.id == mid) {
                 ui.add_space(8.0);
                 ui.separator();
-                ui.label(RichText::new("MASTER GUIDES & TOKENS").color(INK_MUTED).size(10.5).strong());
+                ui.label(RichText::new("MASTER GUIDES & TOKENS").color(look.muted).size(10.5).strong());
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Cols").color(INK_MUTED).size(11.0));
+                    ui.label(RichText::new("Cols").color(look.muted).size(11.0));
                     ui.add(egui::DragValue::new(&mut master.columns.count).range(1..=12));
-                    ui.label(RichText::new("Gutter").color(INK_MUTED).size(11.0));
+                    ui.label(RichText::new("Gutter").color(look.muted).size(11.0));
                     ui.add(egui::DragValue::new(&mut master.columns.gutter_pt).range(0.0..=72.0).suffix("pt"));
                 });
                 let mut footer = master.footer_text.clone().unwrap_or_default();
-                ui.label(RichText::new("Footer ({page}, {total}, {title})").color(INK_MUTED).size(10.5));
+                ui.label(RichText::new("Footer ({page}, {total}, {title})").color(look.muted).size(10.5));
                 if ui.add(egui::TextEdit::singleline(&mut footer).desired_width(f32::INFINITY)).changed() {
                     master.footer_text = if footer.trim().is_empty() { None } else { Some(footer) };
                 }
@@ -680,33 +723,34 @@ impl LayoutDeckUi {
 
         ui.add_space(8.0);
         ui.separator();
-        ui.label(RichText::new("DOCUMENT PRESETS").color(INK_MUTED).size(10.5).strong());
+        ui.label(RichText::new("DOCUMENT PRESETS").color(look.muted).size(10.5).strong());
         for preset in PagePreset::ALL_NAMED {
-            if ui.selectable_label(self.doc.preset == preset, RichText::new(preset.label()).color(INK_PRIMARY).size(11.0)).clicked() {
+            if ui.selectable_label(self.doc.preset == preset, RichText::new(preset.label()).color(look.ink).size(11.0)).clicked() {
                 self.apply_preset(preset);
             }
         }
     }
 
     fn draw_preflight_tab(&mut self, ui: &mut egui::Ui) {
+        let look = Look::of(ui);
         ui.horizontal(|ui| {
             if ui
-                .button(RichText::new("Run Preflight").color(INK_PRIMARY).size(11.5))
+                .button(RichText::new("Run Preflight").color(look.ink).size(11.5))
                 .on_hover_text("Run Print Preflight (Ctrl+P) — Checks missing fonts, text overflow, image DPI < 300, bleed/trim safety, and CMYK ink coverage")
                 .clicked()
             {
                 self.trigger_preflight();
             }
-            ui.checkbox(&mut self.include_crop_marks, RichText::new("Crop Marks").color(INK_MUTED).size(11.0));
+            ui.checkbox(&mut self.include_crop_marks, RichText::new("Crop Marks").color(look.muted).size(11.0));
         });
         ui.add_space(6.0);
 
         let Some(ref rep) = self.last_preflight else {
-            ui.label(RichText::new("Click Run Preflight to audit print readiness.").color(INK_MUTED).size(11.0));
+            ui.label(RichText::new("Click Run Preflight to audit print readiness.").color(look.muted).size(11.0));
             return;
         };
 
-        let status_col = if rep.passed { ACCENT_OK } else { ACCENT_ERR };
+        let status_col = if rep.passed { ACCENT_OK } else { look.error };
         ui.label(
             RichText::new(format!(
                 "{} — {} errors, {} warnings",
@@ -718,49 +762,50 @@ impl LayoutDeckUi {
             .strong()
             .size(11.5),
         );
-        ui.label(RichText::new(format!("Peak CMYK Ink Coverage: {:.0}%", rep.max_ink_coverage_pct)).color(INK_MUTED).size(11.0));
+        ui.label(RichText::new(format!("Peak CMYK Ink Coverage: {:.0}%", rep.max_ink_coverage_pct)).color(look.muted).size(11.0));
         ui.add_space(6.0);
 
         for issue in &rep.issues {
             let sev_col = match issue.severity {
-                PreflightSeverity::Error => ACCENT_ERR,
-                PreflightSeverity::Warning => ACCENT_WARN,
-                PreflightSeverity::Info => ACCENT_BLUE,
+                PreflightSeverity::Error => look.error,
+                PreflightSeverity::Warning => look.warn,
+                PreflightSeverity::Info => look.accent,
             };
             egui::Frame::new()
-                .fill(BG_CARD)
+                .fill(look.field)
                 .inner_margin(Margin::same(6))
-                .corner_radius(CornerRadius::same(4))
-                .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                .corner_radius(CornerRadius::same(2))
+                .stroke(Stroke::new(1.0, look.rule))
                 .show(ui, |ui| {
                     ui.label(RichText::new(&issue.message).color(sev_col).size(11.0));
-                    ui.label(RichText::new(&issue.suggestion).color(INK_MUTED).size(10.0));
+                    ui.label(RichText::new(&issue.suggestion).color(look.muted).size(10.0));
                 });
             ui.add_space(4.0);
         }
     }
 
     fn draw_deck_video_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("MAGIC MOVE & SPEAKER NOTES").color(INK_MUTED).size(10.5).strong());
+        let look = Look::of(ui);
+        ui.label(RichText::new("MAGIC MOVE & SPEAKER NOTES").color(look.muted).size(10.5).strong());
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Morph").color(INK_MUTED).size(11.0));
+            ui.label(RichText::new("Morph").color(look.muted).size(11.0));
             ui.add(egui::Slider::new(&mut self.magic_move_t, 0.0..=1.0).show_value(true));
         });
 
         if let Some(page) = self.doc.pages.get_mut(self.selected_page) {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Hold Duration").color(INK_MUTED).size(11.0));
+                ui.label(RichText::new("Hold Duration").color(look.muted).size(11.0));
                 ui.add(egui::DragValue::new(&mut page.duration_sec).speed(0.25).range(1.0..=120.0).suffix("s"));
             });
             ui.add_space(4.0);
-            ui.label(RichText::new("Speaker Notes (Voiceover Script)").color(INK_MUTED).size(10.5));
+            ui.label(RichText::new("Speaker Notes (Voiceover Script)").color(look.muted).size(10.5));
             ui.add(egui::TextEdit::multiline(&mut page.speaker_notes).desired_rows(5).desired_width(f32::INFINITY));
         }
 
         ui.add_space(8.0);
         if ui
-            .button(RichText::new("Build Narrated Video Plan").color(INK_PRIMARY).size(11.5))
+            .button(RichText::new("Build Narrated Video Plan").color(look.ink).size(11.5))
             .on_hover_text("Compile timed slides, Magic Move segments, and voiceover cues for CoCut Edit")
             .clicked()
         {
@@ -851,10 +896,11 @@ fn child_ui(parent: &mut egui::Ui, rect: Rect, id: &str) -> egui::Ui {
 }
 
 fn toggle_pill(ui: &mut egui::Ui, label: &str, state: &mut bool, tooltip: &str) {
-    let fill = if *state { ACCENT_BLUE } else { BG_CARD };
-    let btn = egui::Button::new(RichText::new(label).color(INK_PRIMARY).size(11.0))
+    let look = Look::of(ui);
+    let fill = if *state { look.accent } else { look.field };
+    let btn = egui::Button::new(RichText::new(label).color(if *state { look.on_accent } else { look.ink }).size(11.0))
         .fill(fill)
-        .corner_radius(CornerRadius::same(4));
+        .corner_radius(CornerRadius::same(2));
     if ui.add(btn).on_hover_text(tooltip).clicked() {
         *state = !*state;
     }
@@ -897,9 +943,9 @@ fn draw_frame_on_canvas(doc: &LayoutDocument, painter: &egui::Painter, frame: &F
         }
         FrameKind::Image(img) => {
             painter.rect_filled(rect, 2.0, with_opacity(img.placeholder_color, op));
-            painter.rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER_SUBTLE), StrokeKind::Inside);
-            painter.line_segment([rect.left_top(), rect.right_bottom()], Stroke::new(1.0, BORDER_SUBTLE));
-            painter.line_segment([rect.right_top(), rect.left_bottom()], Stroke::new(1.0, BORDER_SUBTLE));
+            painter.rect_stroke(rect, 2.0, Stroke::new(1.0, PAGE_RULE), StrokeKind::Inside);
+            painter.line_segment([rect.left_top(), rect.right_bottom()], Stroke::new(1.0, PAGE_RULE));
+            painter.line_segment([rect.right_top(), rect.left_bottom()], Stroke::new(1.0, PAGE_RULE));
         }
         FrameKind::Text(td) => {
             if let Some(fill) = td.fill {
@@ -918,7 +964,7 @@ fn draw_frame_on_canvas(doc: &LayoutDocument, painter: &egui::Painter, frame: &F
                 }
                 if td.overflow || overflow {
                     let badge = Rect::from_min_size(pos2(rect.right() - 12.0, rect.bottom() - 12.0), vec2(12.0, 12.0));
-                    painter.rect_filled(badge, 2.0, ACCENT_ERR);
+                    painter.rect_filled(badge, 2.0, PAGE_ERROR);
                     painter.text(badge.center(), Align2::CENTER_CENTER, "+", FontId::proportional(10.0), Color32::WHITE);
                 }
             }
@@ -940,7 +986,7 @@ fn draw_frame_on_canvas(doc: &LayoutDocument, painter: &egui::Painter, frame: &F
 
 fn draw_chart_on_canvas(painter: &egui::Painter, ch: &ChartFrameData, rect: Rect, scale: f32, op: f32) {
     painter.rect_filled(rect, 3.0, Color32::from_rgba_premultiplied(28, 32, 40, (220.0 * op) as u8));
-    painter.rect_stroke(rect, 3.0, Stroke::new(1.0, BORDER_SUBTLE), StrokeKind::Inside);
+    painter.rect_stroke(rect, 3.0, Stroke::new(1.0, PAGE_RULE), StrokeKind::Inside);
     painter.text(
         rect.min + vec2(8.0, 6.0),
         Align2::LEFT_TOP,

@@ -233,6 +233,7 @@ fn camera_3d_button(ui: &mut egui::Ui, active: bool, enabled: bool, clicked: &mu
     ui.add_enabled_ui(enabled, |ui| {
         let btn = ToggleButton::new(tl!("3D Camera"), Bind::given(active))
             .icon(IconId::new("camera-3d"))
+            .icon_only()
             .tooltip(tl!("3D Perspective Camera (orbit, tilt, focal length)").to_owned())
             .show(ui);
         if btn.value().is_some() {

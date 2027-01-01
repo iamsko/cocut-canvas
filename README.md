@@ -13,7 +13,9 @@ Standalone still-image, vector illustration, and RAW develop studio built in pur
 
 - **Lazy studio initialization** — unused tabs consume zero canvas RAM or GPU memory until opened.
 - **Split View** — toggle side-by-side rendering of any two studios with a draggable `4 px` divider.
-- **Quiet-Luxury Obsidian shell** — `42 px` `#0E1014` header bar, `#20242E` hairline borders, `#3B82F6` cobalt active indicators, and live Dark / Light theme sync across all instantiated hosts.
+- **One menu row** — a `28 px` strip holds the focused studio's menus. The studio selector (Photo, Illustration, Develop RAW), Split View, Still Tools and Interface brightness sit at its right end, and fold into one menu in a narrow window.
+- **Neutral gray workspace** — Pro (Medium Gray) by default, with the other three Pro brightnesses a click away. Photo's preferences hold the choice and every studio follows it, also after a relaunch.
+- **Saved preferences and workspaces** — kept in the CoCut app-data folder under `canvas/photo`. Set `COCUT_CANVAS_PROFILE` to a folder to run with a separate profile. **Window › Workspace › Reset Essentials** restores the default panel layout.
 - **Built-in MCP server** — JSON-RPC 2.0 over stdio for AI-driven inspection and command dispatch.
 
 ## Sister Apps

@@ -205,3 +205,22 @@ fn dropping_a_panel_just_above_or_below_the_document_tabs_leaves_it_floating() {
         assert!(matches!(place, Some(PanelPlace::Floating { .. })), "drop at {to:?}, above the tabs: {above}, place: {place:?}");
     }
 }
+
+/// The compact workspace's drawn sizes: a 36 to 44 point single-column tool rail, 25 to 30 point document tabs and an
+/// 18 to 23 point status bar.
+#[test]
+fn the_compact_workspace_draws_its_rail_tabs_and_status_bar_at_their_sizes() {
+    use egui::accesskit::Role;
+
+    let h = harness();
+    let rail = crate::panel_docking::probe::group_rect(&h, TOOLBAR).expect("the toolbar is drawn");
+    assert!((36.0..=44.0).contains(&rail.width()), "the tool rail: {rail:?}");
+    let status = h.query_by_role_and_label(Role::Group, "Status").expect("the status pane is visible").rect();
+    assert!((18.0..=23.0).contains(&status.height()), "the status bar: {status:?}");
+    let tab = h
+        .query_all_by_role(Role::Tab)
+        .find(|tab| tab.accesskit_node().label().is_some_and(|label| label.contains("Untitled")))
+        .expect("the document tab is visible")
+        .rect();
+    assert!((25.0..=30.0).contains(&tab.height()), "the document tab: {tab:?}");
+}

@@ -495,6 +495,24 @@ mod tests {
         assert!(app.ui.mask_target);
     }
 
+    /// How the panel shows the layers is never an edit: no display command, nor the Panel Options dialog's OK, adds a
+    /// history step or marks the document changed.
+    #[test]
+    fn display_options_add_no_history_step() {
+        let mut app = app_with_document();
+        let ctx = app.ctx().clone();
+        let state = |app: &PhotocraftApp| app.session.active().map(|st| (st.history.past_len(), st.is_dirty())).unwrap();
+        let before = state(&app);
+        for command in [LayersPanelCommands::ShowFilters, LayersPanelCommands::ClipThumbnails, LayersPanelCommands::ShowFilters] {
+            assert!(run_fired(&mut app, &ctx, &fired(command)));
+            assert_eq!(state(&app), before, "{command:?}");
+        }
+        open_options(&mut app);
+        assert!(app.framework.dialogs.confirm::<LayersOptionsDialog>(&ctx));
+        take(&mut app, &ctx);
+        assert_eq!(state(&app), before, "Panel Options");
+    }
+
     /// Every switch goes to the preferences under the camelCase keys the engine reads, and comes back from them; a
     /// missing entry is written again.
     #[test]

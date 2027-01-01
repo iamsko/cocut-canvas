@@ -7,22 +7,12 @@ use cocut_creatorpack::{CreatorPackSession, CreatorPackUiState, show_creatorpack
 use cocut_layoutdeck::{LayoutDeckUi, PagePreset};
 use cocut_typeforge::{TypeForgeSession, TypeForgeUiState, show_typeforge_panel};
 use cocut_whiteboard::{WhiteboardSession, WhiteboardUiState, show_whiteboard_studio};
-use egui::{Color32, CornerRadius, Margin, RichText, ScrollArea, Stroke, StrokeKind, Ui, vec2};
+use egui::{Margin, RichText, ScrollArea, Stroke, Ui, vec2};
+use photocraft_ui_egui::theme::Tokens;
 use serde_json::{Value, json};
 
-const BAR_DARK: Color32 = Color32::from_rgb(0x0E, 0x10, 0x14);
-const PANEL_DARK: Color32 = Color32::from_rgb(0x12, 0x15, 0x1C);
-const BORDER_DARK: Color32 = Color32::from_rgb(0x20, 0x24, 0x2E);
-const INK_DARK: Color32 = Color32::from_rgb(0xEC, 0xEF, 0xF4);
-const MUTED_DARK: Color32 = Color32::from_rgb(0x8E, 0x97, 0xA8);
-
-const BAR_LIGHT: Color32 = Color32::from_rgb(0xF3, 0xF4, 0xF6);
-const PANEL_LIGHT: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
-const BORDER_LIGHT: Color32 = Color32::from_rgb(0xD4, 0xD8, 0xE0);
-const INK_LIGHT: Color32 = Color32::from_rgb(0x18, 0x1B, 0x22);
-const MUTED_LIGHT: Color32 = Color32::from_rgb(0x5B, 0x64, 0x74);
-
-const COBALT: Color32 = Color32::from_rgb(0x3B, 0x82, 0xF6);
+/// The height of a panel group's tab strip.
+const TAB_HEIGHT: f32 = 25.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StillToolKind {
@@ -106,44 +96,33 @@ impl Default for StillToolsDrawer {
 }
 
 impl StillToolsDrawer {
-    pub fn show(&mut self, ui: &mut Ui, dark: bool) {
-        let (bar_bg, panel_bg, border, ink, muted) = if dark {
-            (BAR_DARK, PANEL_DARK, BORDER_DARK, INK_DARK, MUTED_DARK)
-        } else {
-            (BAR_LIGHT, PANEL_LIGHT, BORDER_LIGHT, INK_LIGHT, MUTED_LIGHT)
-        };
-
+    pub fn show(&mut self, ui: &mut Ui) {
+        let t = Tokens::get(ui.ctx());
         let full = ui.max_rect();
-        ui.painter().rect_filled(full, 0.0, panel_bg);
+        ui.painter().rect_filled(full, 0.0, t.dock);
+        ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+        // The tools take their colours from the visuals: here their ground is the dock, not the window's chrome.
+        ui.visuals_mut().panel_fill = t.dock;
 
-        egui::Frame::new()
-            .fill(bar_bg)
-            .inner_margin(Margin::symmetric(10, 8))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                    for tool in StillToolKind::ALL {
-                        let selected = self.active == tool;
-                        let resp = draw_tool_chip(ui, tool.label(), selected, ink, muted);
-                        if resp.clicked() && self.active != tool {
-                            self.active = tool;
-                            self.command_id = tool.default_command().to_owned();
-                            self.command_params = "{}".to_owned();
-                            self.command_output.clear();
-                            self.command_error = false;
-                        }
-                    }
-                });
-            });
+        // The tool tabs, as a panel group's: one flush strip, the active tab continuous with the panel under it.
+        let strip = egui::Rect::from_min_size(full.min, vec2(full.width(), TAB_HEIGHT));
+        ui.painter().rect_filled(strip, 0.0, t.tab_strip);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(strip).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for tool in StillToolKind::ALL {
+                let selected = self.active == tool;
+                if tool_tab(ui, tool.label(), selected, &t).clicked() && !selected {
+                    self.active = tool;
+                    self.command_id = tool.default_command().to_owned();
+                    self.command_params = "{}".to_owned();
+                    self.command_output.clear();
+                    self.command_error = false;
+                }
+            }
+        });
 
-        let line_y = ui.cursor().top();
-        ui.painter().hline(full.x_range(), line_y, Stroke::new(1.0, border));
-
-        self.show_command_bar(ui, border, ink, muted);
-
-        let sep_y = ui.cursor().top();
-        ui.painter().hline(full.x_range(), sep_y, Stroke::new(1.0, border));
+        self.show_command_bar(ui, &t);
+        ui.painter().hline(full.x_range(), ui.cursor().top(), Stroke::new(1.0, t.separator));
 
         ScrollArea::both()
             .id_salt(("still_tools_body", self.active.label()))
@@ -196,14 +175,14 @@ impl StillToolsDrawer {
             });
     }
 
-    fn show_command_bar(&mut self, ui: &mut Ui, border: Color32, ink: Color32, muted: Color32) {
+    fn show_command_bar(&mut self, ui: &mut Ui, t: &Tokens) {
         let count = command_count(&self.active.list_commands());
         egui::Frame::new()
             .inner_margin(Margin::symmetric(10, 8))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(self.active.label()).size(12.0).strong().color(ink));
-                    ui.label(RichText::new(format!("{count} commands")).size(11.0).color(muted));
+                    ui.label(RichText::new(self.active.label()).size(12.0).strong().color(t.text));
+                    ui.label(RichText::new(format!("{count} commands")).size(11.0).color(t.text_dim));
                 });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -224,14 +203,10 @@ impl StillToolsDrawer {
                 );
                 if !self.command_output.is_empty() {
                     ui.add_space(4.0);
-                    let text_color = if self.command_error {
-                        Color32::from_rgb(0xE0, 0x6C, 0x75)
-                    } else {
-                        muted
-                    };
+                    let text_color = if self.command_error { t.danger } else { t.text_dim };
                     egui::Frame::new()
-                        .corner_radius(CornerRadius::same(4))
-                        .stroke(Stroke::new(1.0, border))
+                        .fill(t.field)
+                        .stroke(Stroke::new(1.0, t.field_border))
                         .inner_margin(Margin::same(6))
                         .show(ui, |ui| {
                             ui.label(RichText::new(&self.command_output).monospace().size(10.5).color(text_color));
@@ -307,21 +282,22 @@ impl StillToolsDrawer {
     }
 }
 
-fn draw_tool_chip(ui: &mut Ui, label: &str, selected: bool, ink: Color32, muted: Color32) -> egui::Response {
-    let text_color = if selected { ink } else { muted };
-    let (rect, resp) = ui.allocate_exact_size(vec2(74.0, 24.0), egui::Sense::click());
+fn tool_tab(ui: &mut Ui, label: &str, selected: bool, t: &Tokens) -> egui::Response {
+    let font = egui::FontId::proportional(11.5);
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, if selected { t.text } else { t.text_dim });
+    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 16.0, TAB_HEIGHT), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, label));
     if selected {
-        ui.painter().rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, COBALT), StrokeKind::Inside);
+        ui.painter().rect_filled(rect, 0.0, t.dock);
     } else if resp.hovered() {
-        ui.painter().rect_filled(rect, CornerRadius::same(4), Color32::from_rgba_unmultiplied(255, 255, 255, 10));
+        ui.painter().rect_filled(rect, 0.0, t.hover);
     }
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        label,
-        egui::FontId::proportional(11.5),
-        text_color,
-    );
+    ui.painter().vline(rect.right() - 0.5, rect.y_range(), Stroke::new(1.0, t.separator));
+    let at = rect.center() - galley.size() / 2.0;
+    ui.painter().galley(at, galley, t.text);
+    if resp.has_focus() {
+        ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+    }
     resp
 }
 

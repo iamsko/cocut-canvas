@@ -1,4 +1,4 @@
-//! Quiet-luxury obsidian `egui 0.37` inspector panel for CoCut TypeForge.
+//! `egui 0.37` inspector panel for CoCut TypeForge.
 
 use egui::{
     Color32, CornerRadius, Margin, RichText, ScrollArea, Stroke, StrokeKind, TextureHandle,
@@ -10,12 +10,30 @@ use crate::interpolate::{compute_optical_kerning, materialize_instance};
 use crate::render::{SpecimenConfig, render_glyph_rgba, render_specimen_rgba};
 use crate::ttf_writer::write_ttf_bytes;
 
-const BG_CANVAS: Color32 = Color32::from_rgb(0x0B, 0x0D, 0x12);
-const BG_PANEL: Color32 = Color32::from_rgb(0x13, 0x16, 0x1E);
-const BORDER: Color32 = Color32::from_rgb(0x22, 0x27, 0x35);
-const INK: Color32 = Color32::from_rgb(0xEC, 0xEF, 0xF4);
-const MUTED: Color32 = Color32::from_rgb(0x8C, 0x96, 0xA8);
-const ACCENT: Color32 = Color32::from_rgb(0x3B, 0x82, 0xF6);
+/// The panel's colours: those of the `egui` visuals the host set, so it matches the window in every brightness.
+#[derive(Clone, Copy)]
+struct Look {
+    /// The text.
+    ink: Color32,
+    /// Labels and notes.
+    muted: Color32,
+    /// Hairlines.
+    rule: Color32,
+    /// What is on or chosen.
+    accent: Color32,
+}
+
+impl Look {
+    fn of(ui: &Ui) -> Self {
+        let v = ui.visuals();
+        Self {
+            ink: v.widgets.inactive.fg_stroke.color,
+            muted: v.widgets.noninteractive.fg_stroke.color,
+            rule: v.widgets.noninteractive.bg_stroke.color,
+            accent: v.selection.bg_fill,
+        }
+    }
+}
 
 /// Actions requested by the TypeForge panel for the host application.
 #[derive(Clone, Debug)]
@@ -76,13 +94,13 @@ impl TypeForgeUiState {
 
 /// Draw the TypeForge studio panel inside any `egui::Ui`.
 pub fn show_typeforge_panel(ui: &mut Ui, state: &mut TypeForgeUiState) -> Option<TypeForgeAction> {
+    let look = Look::of(ui);
     let mut action = None;
     let _kb_free = !ui.ctx().egui_wants_keyboard_input();
     state.refresh_textures(ui.ctx());
 
     egui::Frame::new()
-        .fill(BG_CANVAS)
-        .inner_margin(Margin::same(10))
+        .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             action = show_header(ui, state);
             ui.add_space(8.0);
@@ -90,18 +108,19 @@ pub fn show_typeforge_panel(ui: &mut Ui, state: &mut TypeForgeUiState) -> Option
             ui.add_space(8.0);
             show_previews(ui, state);
             ui.add_space(6.0);
-            ui.label(RichText::new(&state.status_line).size(11.0).color(MUTED));
+            ui.label(RichText::new(&state.status_line).size(11.0).color(look.muted));
         });
     action
 }
 
 fn show_header(ui: &mut Ui, state: &mut TypeForgeUiState) -> Option<TypeForgeAction> {
+    let look = Look::of(ui);
     let mut action = None;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("TYPEFORGE").strong().size(14.0).color(INK));
-        ui.label(RichText::new(&state.session.project.meta.family_name).size(12.0).color(MUTED));
+        ui.label(RichText::new("TYPEFORGE").strong().size(12.0).color(look.ink));
+        ui.label(RichText::new(&state.session.project.meta.family_name).size(12.0).color(look.muted));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(RichText::new("Export .TTF").color(Color32::WHITE)).clicked() {
+            if ui.button("Export .TTF").clicked() {
                 match write_ttf_bytes(&state.session.project) {
                     Ok(bytes) => {
                         let name = format!(
@@ -127,15 +146,15 @@ fn show_header(ui: &mut Ui, state: &mut TypeForgeUiState) -> Option<TypeForgeAct
 }
 
 fn show_controls(ui: &mut Ui, state: &mut TypeForgeUiState) {
+    let look = Look::of(ui);
     egui::Frame::new()
-        .fill(BG_PANEL)
-        .corner_radius(CornerRadius::same(6))
-        .stroke(Stroke::new(1.0, BORDER))
-        .inner_margin(Margin::same(10))
+        .corner_radius(CornerRadius::same(2))
+        .stroke(Stroke::new(1.0, look.rule))
+        .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             let mut changed = false;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Specimen:").color(MUTED).size(11.5));
+                ui.label(RichText::new("Specimen:").color(look.muted).size(11.5));
                 changed |= ui.text_edit_singleline(&mut state.session.specimen_text).changed();
             });
             ui.add_space(4.0);
@@ -159,11 +178,11 @@ fn show_controls(ui: &mut Ui, state: &mut TypeForgeUiState) {
 }
 
 fn show_previews(ui: &mut Ui, state: &mut TypeForgeUiState) {
+    let look = Look::of(ui);
     if let Some(tex) = &state.specimen_tex {
         egui::Frame::new()
-            .fill(BG_PANEL)
-            .corner_radius(CornerRadius::same(6))
-            .stroke(Stroke::new(1.0, BORDER))
+            .corner_radius(CornerRadius::same(2))
+            .stroke(Stroke::new(1.0, look.rule))
             .inner_margin(Margin::same(6))
             .show(ui, |ui| {
                 ui.image((tex.id(), vec2(ui.available_width().min(560.0), 130.0)));
@@ -173,7 +192,7 @@ fn show_previews(ui: &mut Ui, state: &mut TypeForgeUiState) {
     ui.horizontal(|ui| {
         if let Some(tex) = &state.glyph_tex {
             let (rect, _) = ui.allocate_exact_size(vec2(160.0, 160.0), egui::Sense::hover());
-            ui.painter().rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.0, look.accent), StrokeKind::Inside);
             ui.painter().image(
                 tex.id(),
                 rect.shrink(2.0),

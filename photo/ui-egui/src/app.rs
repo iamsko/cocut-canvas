@@ -281,7 +281,6 @@ impl PhotocraftApp {
             jobs: Default::default(),
             embedded: false,
             embedded_close_requested: false,
-            host_theme_dark: None,
             low_spec_mode: false,
             camera_3d: None,
             #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]

@@ -53,13 +53,15 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
             // The field stops short of the filter icon and the seven icons on the right; centred,
             // it is twice the room between the window's centre and them.
             let mut sw = 640.0f32.min(2.0 * (full.right() - 310.0 - bar.center().x)).max(190.0);
-            if !app.native_menu {
+            if menus_in_bar(app) {
                 // leave room for the in-window menus left of the (centred) search field
                 let menus_right = full.left() + 140.0 + crate::menubar::bar_width(ui) + 24.0;
                 sw = sw.min(2.0 * (bar.center().x - menus_right)).max(190.0);
             }
             let search_left = bar.center().x - sw / 2.0;
-            let sr = Rect::from_center_size(pos2(bar.center().x, full.center().y), vec2(sw, 28.0));
+            // In a host's window the field is as tall as the host's own.
+            let field_h = if app.embedded { 24.0 } else { 28.0 };
+            let sr = Rect::from_center_size(pos2(bar.center().x, full.center().y), vec2(sw, field_h));
             if app.integrated_titlebar {
                 window_handle(ui, bar);
             }
@@ -74,6 +76,12 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     if let Some(slot) = slot {
         ui.ctx().layer_painter(ui.layer_id()).set(slot, egui::Shape::rect_filled(panel.response.rect, 0.0, t.chrome));
     }
+}
+
+/// Whether the top bar holds the menus: with no native menu bar (web, Windows, Linux), unless a host draws them in its
+/// own menu row (`LightHost::menu_bar`).
+fn menus_in_bar(app: &LightcraftApp) -> bool {
+    !app.native_menu && !app.embedded
 }
 
 /// Sidebar toggle, back/forward and, without a native menu bar, the in-window menus.
@@ -91,8 +99,7 @@ fn nav_buttons(app: &mut LightcraftApp, ui: &mut egui::Ui, search_left: f32) {
             let _ = app.run("view.back", json!({}));
         }
         icon_button(ui, "forward", Icon::Forward, vec2(30.0, 30.0), false, false, crate::i18n::tr("Forward"));
-        if !app.native_menu {
-            // no native menu bar (web, Windows, Linux): menus in the top bar
+        if menus_in_bar(app) {
             ui.add_space(10.0);
             let room = search_left - ui.cursor().left() - 16.0;
             crate::menubar::show_in_window(app, ui, room);

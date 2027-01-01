@@ -70,6 +70,18 @@ fn selected_slot(interface: &prefs::Interface, system: Option<egui::Theme>) -> (
     (if light { &interface.light_theme } else { &interface.dark_theme }, !light)
 }
 
+/// The theme a saved Interface section selects, for a host that styles its window before the app exists. `dark` asks
+/// for one mode; `None` follows the saved one. A library theme, which only the suite can resolve, and no saved section
+/// give the default.
+pub(crate) fn saved_palette(interface: Option<&prefs::Interface>, dark: Option<bool>, system: Option<egui::Theme>) -> AppTheme {
+    let mut interface = interface.cloned().unwrap_or_default();
+    if let Some(dark) = dark {
+        interface.appearance_mode = if dark { AppearanceMode::Dark } else { AppearanceMode::Light };
+    }
+    let (id, dark) = selected_theme(&interface, system);
+    AppTheme::palette(&id, dark).unwrap_or_else(|| if dark { AppTheme::pro_medium() } else { AppTheme::pro_light() })
+}
+
 pub(crate) fn cycle_appearance(app: &mut PhotocraftApp, ctx: &egui::Context) {
     let next = match app.session.prefs().interface.appearance_mode {
         AppearanceMode::Auto => AppearanceMode::Light,
@@ -180,8 +192,11 @@ pub(super) fn sync_tooltips(app: &PhotocraftApp, ctx: &egui::Context) {
 /// slot the suite can't resolve, shown as the mode's default, resolves again only when
 /// `Framework::sync_theme` reports a change.
 pub(crate) fn sync_appearance(app: &mut PhotocraftApp, ctx: &egui::Context) {
-    // A restored or embedding-supplied pin must not suppress native appearance events.
-    ctx.set_theme(egui::ThemePreference::System);
+    // A restored or embedding-supplied pin must not suppress native appearance events. Embedded, the context's
+    // preference is the host's.
+    if !app.embedded {
+        ctx.set_theme(egui::ThemePreference::System);
+    }
     // The native service also covers Wayland sessions where winit has no system theme.
     let (slot, dark) = selected_slot(&app.session.prefs().interface, system_theme(app, ctx));
     let shown = &app.ui.theme;

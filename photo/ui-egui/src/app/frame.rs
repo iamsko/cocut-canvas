@@ -263,7 +263,8 @@ impl PhotocraftApp {
         }
         // The body is the dock layout whose canvas panel draws the document area, or Home.
         let shell = if self.embedded {
-            AppShell::embedded(WindowKey::new("photo"))
+            // The mode changes only this region: the host brings its window to it (`PhotoHost::screen_mode`).
+            AppShell::embedded(WindowKey::new("photo")).screen_mode(Bind::bound(&mut mode))
         } else {
             AppShell::new(WindowKey::main()).window_title(window_title).screen_mode(Bind::bound(&mut mode))
         };

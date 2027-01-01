@@ -851,6 +851,16 @@ impl PhotocraftApp {
     /// runs them), the commands the canvas ran (`record_view_commands`, in `logic`) and whether a
     /// component refused its input.
     pub(crate) fn framework_before_input_with_repeat(&mut self, ctx: &egui::Context, shortcuts_repeat: bool) {
+        let (gate, latched) = self.prepare_frame_input(ctx);
+        embed::before_input(ctx, |output: FrameOutput| {
+            self.take_frame_output(ctx, output);
+            self.framework.frame_input(&mut self.session, ctx, &self.ui.theme, gate, latched, shortcuts_repeat)
+        });
+    }
+
+    /// Brings the catalog, the overrides, the theme and the command states up to date for the coming frame. Returns
+    /// the gate over the commands and the latched modifiers.
+    fn prepare_frame_input(&mut self, ctx: &egui::Context) -> (craft::ui::runtime::commands::CommandGate, craft::keymap::Mods) {
         // The catalog's rows change with the action names and the shortcut preferences (the letters users share
         // between tools give rows of their own, #14208); the bindings with the rows and the shortcut preferences.
         let list = &self.session.actions().list;
@@ -884,56 +894,46 @@ impl PhotocraftApp {
         command_states(self, &mut held);
         self.framework.held_states = held;
         let gate = crate::menus::command_gate(self);
-        let latched = self.ui.shell.latched;
         crate::shortcut_dispatch::update_view_shortcut_target(self, ctx);
-        embed::before_input(ctx, |output: FrameOutput| {
-            crate::shortcut_dispatch::record_chrome_toggles(ctx, &output.chrome_toggles);
-            self.framework.fired.extend(output.fired);
-            self.framework.declined.extend(output.declined);
-            self.framework.delivered.extend(output.delivered);
-            self.framework.refused |= output.refused;
-            self.framework.frame_input(&mut self.session, ctx, &self.ui.theme, gate, latched, shortcuts_repeat)
-        });
+        (gate, self.ui.shell.latched)
     }
 
-    /// Embedded command bridge: receives the host runtime's [`FrameOutput`] and returns Photo's
-    /// [`CommandInput`] (tool + menu catalog with SVG icons, shortcuts, states, and gate) so
-    /// Photo's `ToolRail`, flyouts, menus, tooltips, and shortcuts work identically inside CoCut.
-    pub fn command_input_embedded(&mut self, ctx: &egui::Context, output: FrameOutput) -> CommandInput {
-        let list = &self.session.actions().list;
-        let rows_key = (list.revision(), self.session.prefs.catalog_rev());
-        if self.framework.catalog_rows_rev != Some(rows_key) {
-            let seen = self.framework.catalog_rows_rev;
-            let same_names = seen.is_some()
-                && self.framework.catalog_actions.iter().map(String::as_str).eq(list.actions().iter().map(|action| action.name.as_str()));
-            if same_names && seen.is_some_and(|(_, prefs_rev)| prefs_rev == rows_key.1) {
-                self.framework.catalog_rows_rev = Some(rows_key);
-            } else {
-                let actions: Vec<String> = list.actions().iter().map(|action| action.name.clone()).collect();
-                let rows = crate::shortcut_dispatch::command_rows(self);
-                if seen.is_some() && rows == self.framework.catalog_rows {
-                    self.framework.catalog_rows_rev = Some(rows_key);
-                } else {
-                    self.framework.set_catalog(rows_key, actions, rows);
-                }
-            }
-        }
-        let overrides_key =
-            (self.session.prefs.catalog_rev(), self.framework.catalog_generation, crate::shortcut_dispatch::legacy_channel_layout(self));
-        if self.framework.overrides_key != Some(overrides_key) {
-            let overrides = crate::shortcut_dispatch::overrides(self, &self.framework.catalog_rows);
-            self.framework.set_overrides(overrides_key, overrides);
-        }
-        let mut held = std::mem::take(&mut self.framework.held_states);
-        command_states(self, &mut held);
-        self.framework.held_states = held;
-        let gate = crate::menus::command_gate(self);
-        crate::shortcut_dispatch::update_view_shortcut_target(self, ctx);
+    /// Keeps what PhotoCraft needs of the runtime's output of the last frame.
+    fn take_frame_output(&mut self, ctx: &egui::Context, output: FrameOutput) {
         crate::shortcut_dispatch::record_chrome_toggles(ctx, &output.chrome_toggles);
         self.framework.fired.extend(output.fired);
         self.framework.declined.extend(output.declined);
         self.framework.delivered.extend(output.delivered);
         self.framework.refused |= output.refused;
+    }
+
+    /// Embedded, while Photo has the keyboard: takes the host runtime's output of the last frame and returns the whole
+    /// input of the next one, as the standalone app gives it: Photo's root values (theme, control sizes, scale, the
+    /// cursor and dialog looks, Tab hiding the panels), its host services and its commands. `raw` is the frame's raw
+    /// input before the runtime reads it.
+    pub fn frame_input_embedded(&mut self, ctx: &egui::Context, output: FrameOutput, raw: &egui::RawInput) -> FrameInput {
+        let repeats = crate::shortcut_dispatch::brush_shortcut_repeats(self, raw);
+        let (gate, latched) = self.prepare_frame_input(ctx);
+        self.take_frame_output(ctx, output);
+        self.framework.frame_input(&mut self.session, ctx, &self.ui.theme, gate, latched, repeats)
+    }
+
+    /// Embedded, while another studio of the window has the keyboard: the same root values and host services, so the
+    /// window's controls keep their look when the focus moves between panes, with that studio's `commands` in place of
+    /// Photo's and Tab left to it.
+    pub fn frame_input_for_neighbor(&mut self, ctx: &egui::Context, commands: CommandInput) -> FrameInput {
+        let (gate, _) = self.prepare_frame_input(ctx);
+        let mut input = self.framework.frame_input(&mut self.session, ctx, &self.ui.theme, gate, Default::default(), false).commands(commands);
+        input.root.tab_toggles_chrome = false;
+        input
+    }
+
+    /// Embedded command bridge: receives the host runtime's [`FrameOutput`] and returns Photo's
+    /// [`CommandInput`] (tool + menu catalog with SVG icons, shortcuts, states, and gate) for a host that builds its
+    /// own root values. [`frame_input_embedded`](Self::frame_input_embedded) gives the whole input.
+    pub fn command_input_embedded(&mut self, ctx: &egui::Context, output: FrameOutput) -> CommandInput {
+        let (gate, _) = self.prepare_frame_input(ctx);
+        self.take_frame_output(ctx, output);
         self.framework.command_input_for(gate)
     }
 

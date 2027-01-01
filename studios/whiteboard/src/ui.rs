@@ -19,13 +19,33 @@ use crate::planner::{DiagramNode, DiagramNodeKind, build_sample_explainer_board}
 use crate::renderer::{RenderOptions, render_frame_with_options};
 use crate::surfaces::BoardSurface;
 
-const BG_CANVAS: Color32 = Color32::from_rgb(0x0B, 0x0D, 0x12);
-const BG_PANEL: Color32 = Color32::from_rgb(0x13, 0x16, 0x1E);
-const BG_CONTROL: Color32 = Color32::from_rgb(0x19, 0x1D, 0x28);
-const BORDER: Color32 = Color32::from_rgb(0x22, 0x27, 0x35);
-const INK: Color32 = Color32::from_rgb(0xEC, 0xEF, 0xF4);
-const MUTED: Color32 = Color32::from_rgb(0x8E, 0x97, 0xA8);
-const ACCENT: Color32 = Color32::from_rgb(0x3B, 0x82, 0xF6);
+/// The panel's colours: those of the `egui` visuals the host set, so it matches the window in every brightness.
+#[derive(Clone, Copy)]
+struct Look {
+    /// The text.
+    ink: Color32,
+    /// Labels and notes.
+    muted: Color32,
+    /// Hairlines.
+    rule: Color32,
+    /// Fields, tracks and list cards.
+    field: Color32,
+    /// What is on or chosen.
+    accent: Color32,
+}
+
+impl Look {
+    fn of(ui: &Ui) -> Self {
+        let v = ui.visuals();
+        Self {
+            ink: v.widgets.inactive.fg_stroke.color,
+            muted: v.widgets.noninteractive.fg_stroke.color,
+            rule: v.widgets.noninteractive.bg_stroke.color,
+            field: v.extreme_bg_color,
+            accent: v.selection.bg_fill,
+        }
+    }
+}
 
 /// High-level actions emitted by the Whiteboard panel to the host shell.
 #[derive(Clone, Debug)]
@@ -107,7 +127,6 @@ pub fn show_whiteboard_studio(ui: &mut Ui, state: &mut WhiteboardUiState) -> Opt
     advance_playback(ui, state);
 
     egui::Frame::NONE
-        .fill(BG_CANVAS)
         .show(ui, |ui| {
             action = show_topbar(ui, state).or_else(|| action.clone());
             ui.add_space(6.0);
@@ -166,20 +185,20 @@ fn advance_playback(ui: &Ui, state: &mut WhiteboardUiState) {
 }
 
 fn show_topbar(ui: &mut Ui, state: &mut WhiteboardUiState) -> Option<WhiteboardAction> {
+    let look = Look::of(ui);
     let mut action = None;
     egui::Frame::NONE
-        .fill(BG_PANEL)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(12, 8))
+        .stroke(Stroke::new(1.0, look.rule))
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Whiteboard Explainer").size(14.0).strong().color(INK));
-                ui.label(RichText::new(&state.session.board.title).size(12.0).color(MUTED));
+                ui.label(RichText::new("Whiteboard Explainer").size(12.0).strong().color(look.ink));
+                ui.label(RichText::new(&state.session.board.title).size(12.0).color(look.muted));
                 ui.separator();
 
                 let play_label = if state.playing { "Pause" } else { "Play" };
-                if ui.button(RichText::new(play_label).color(ACCENT)).clicked() {
+                if ui.button(play_label).clicked() {
                     if state.session.playhead_s >= state.session.board.total_duration_s {
                         state.session.playhead_s = 0.0;
                     }
@@ -221,7 +240,7 @@ fn show_topbar(ui: &mut Ui, state: &mut WhiteboardUiState) -> Option<WhiteboardA
                         ))
                         .monospace()
                         .size(12.0)
-                        .color(INK),
+                        .color(look.ink),
                     );
                 });
             });
@@ -230,10 +249,10 @@ fn show_topbar(ui: &mut Ui, state: &mut WhiteboardUiState) -> Option<WhiteboardA
 }
 
 fn show_canvas_viewport(ui: &mut Ui, state: &mut WhiteboardUiState, width: f32, height: f32) {
+    let look = Look::of(ui);
     egui::Frame::NONE
-        .fill(BG_PANEL)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(8))
+        .stroke(Stroke::new(1.0, look.rule))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::same(6))
         .show(ui, |ui| {
             let inner_w = (width - 12.0).max(120.0);
@@ -248,17 +267,17 @@ fn show_canvas_viewport(ui: &mut Ui, state: &mut WhiteboardUiState, width: f32, 
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 ui.painter().image(tex.id(), rect, uv, Color32::WHITE);
             }
-            ui.painter().rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, BORDER), StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.0, look.rule), StrokeKind::Inside);
         });
 }
 
 fn show_inspector(ui: &mut Ui, state: &mut WhiteboardUiState) -> bool {
+    let look = Look::of(ui);
     let mut changed = false;
     egui::Frame::NONE
-        .fill(BG_PANEL)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::same(12))
+        .stroke(Stroke::new(1.0, look.rule))
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             ScrollArea::vertical()
                 .id_salt(egui::Id::unique("whiteboard.inspector.scroll"))
@@ -278,18 +297,19 @@ fn show_inspector(ui: &mut Ui, state: &mut WhiteboardUiState) -> bool {
 }
 
 fn show_surface_picker(ui: &mut Ui, state: &mut WhiteboardUiState) -> bool {
+    let look = Look::of(ui);
     let mut changed = false;
-    ui.label(RichText::new("SURFACE").size(11.0).strong().color(MUTED));
+    ui.label(RichText::new("SURFACE").size(11.0).strong().color(look.muted));
     ui.add_space(4.0);
     for surface in BoardSurface::all() {
         let spec = surface.spec();
         let active = state.session.board.surface == surface;
-        let fill = if active { BG_CONTROL } else { BG_PANEL };
-        let stroke = if active { ACCENT } else { BORDER };
+        let fill = if active { look.field } else { Color32::TRANSPARENT };
+        let stroke = if active { look.accent } else { look.rule };
         let inner = egui::Frame::NONE
             .fill(fill)
             .stroke(Stroke::new(1.0, stroke))
-            .corner_radius(CornerRadius::same(6))
+            .corner_radius(CornerRadius::same(2))
             .inner_margin(Margin::symmetric(8, 6))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -299,8 +319,8 @@ fn show_surface_picker(ui: &mut Ui, state: &mut WhiteboardUiState) -> bool {
                         CornerRadius::same(3),
                         Color32::from_rgb(spec.bg_rgb[0], spec.bg_rgb[1], spec.bg_rgb[2]),
                     );
-                    ui.painter().rect_stroke(swatch, CornerRadius::same(3), Stroke::new(1.0, BORDER), StrokeKind::Inside);
-                    ui.label(RichText::new(spec.name).size(12.0).color(INK));
+                    ui.painter().rect_stroke(swatch, CornerRadius::same(3), Stroke::new(1.0, look.rule), StrokeKind::Inside);
+                    ui.label(RichText::new(spec.name).size(12.0).color(look.ink));
                 });
             });
         let resp = ui.interact(inner.response.rect, egui::Id::unique(spec.slug), Sense::click());
@@ -316,12 +336,13 @@ fn show_surface_picker(ui: &mut Ui, state: &mut WhiteboardUiState) -> bool {
 }
 
 fn show_nib_picker(ui: &mut Ui, state: &mut WhiteboardUiState) {
-    ui.label(RichText::new("PHYSICAL NIB").size(11.0).strong().color(MUTED));
+    let look = Look::of(ui);
+    ui.label(RichText::new("PHYSICAL NIB").size(11.0).strong().color(look.muted));
     ui.add_space(4.0);
     for nib in NibKind::all() {
         let selected = state.session.active_nib == nib;
         if ui
-            .selectable_label(selected, RichText::new(nib.display_name()).size(12.0).color(INK))
+            .selectable_label(selected, RichText::new(nib.display_name()).size(12.0).color(look.ink))
             .on_hover_text(nib.description())
             .clicked()
         {
@@ -331,12 +352,13 @@ fn show_nib_picker(ui: &mut Ui, state: &mut WhiteboardUiState) {
 }
 
 fn show_node_builder(ui: &mut Ui, state: &mut WhiteboardUiState) -> bool {
+    let look = Look::of(ui);
     let mut changed = false;
-    ui.label(RichText::new("ADD DIAGRAM NODE").size(11.0).strong().color(MUTED));
+    ui.label(RichText::new("ADD DIAGRAM NODE").size(11.0).strong().color(look.muted));
     ui.add_space(4.0);
     ui.text_edit_singleline(&mut state.node_label_draft);
     ui.add_space(4.0);
-    if ui.button(RichText::new("+ Add Node").color(ACCENT)).clicked() {
+    if ui.button("+ Add Node").clicked() {
         let label = state.node_label_draft.trim();
         let final_label = if label.is_empty() { "STEP".to_string() } else { label.to_string() };
         let idx = state.session.board.nodes.len();
@@ -366,12 +388,13 @@ fn show_node_builder(ui: &mut Ui, state: &mut WhiteboardUiState) -> bool {
 }
 
 fn show_voiceover_markers(ui: &mut Ui, state: &mut WhiteboardUiState) {
-    ui.label(RichText::new("VOICEOVER MARKERS").size(11.0).strong().color(MUTED));
+    let look = Look::of(ui);
+    ui.label(RichText::new("VOICEOVER MARKERS").size(11.0).strong().color(look.muted));
     ui.add_space(4.0);
     let markers = state.session.board.voiceover_markers.clone();
     for m in markers {
         let label = format!("{:>4.1}s  {}", m.time_s, m.label);
-        if ui.selectable_label(false, RichText::new(label).size(11.5).color(INK)).clicked() {
+        if ui.selectable_label(false, RichText::new(label).size(11.5).color(look.ink)).clicked() {
             state.session.playhead_s = m.time_s;
             state.playing = false;
             state.mark_dirty();
@@ -380,44 +403,45 @@ fn show_voiceover_markers(ui: &mut Ui, state: &mut WhiteboardUiState) {
 }
 
 fn show_kinematics_metrics(ui: &mut Ui, state: &WhiteboardUiState) {
+    let look = Look::of(ui);
     let stylus = evaluate_stylus_at(&state.session.board, state.session.playhead_s);
-    ui.label(RichText::new("KINEMATICS").size(11.0).strong().color(MUTED));
+    ui.label(RichText::new("KINEMATICS").size(11.0).strong().color(look.muted));
     ui.add_space(4.0);
     let pen_state = if stylus.pen_down { "CONTACT" } else { "LIFTED" };
-    ui.label(RichText::new(format!("Strokes: {}", state.session.board.strokes.len())).size(11.5).color(INK));
-    ui.label(RichText::new(format!("Stylus:  {pen_state}")).size(11.5).color(INK));
-    ui.label(RichText::new(format!("Pressure: {:.0}%", stylus.pressure * 100.0)).size(11.5).color(MUTED));
-    ui.label(RichText::new(&state.status_line).size(11.0).color(MUTED));
+    ui.label(RichText::new(format!("Strokes: {}", state.session.board.strokes.len())).size(11.5).color(look.ink));
+    ui.label(RichText::new(format!("Stylus:  {pen_state}")).size(11.5).color(look.ink));
+    ui.label(RichText::new(format!("Pressure: {:.0}%", stylus.pressure * 100.0)).size(11.5).color(look.muted));
+    ui.label(RichText::new(&state.status_line).size(11.0).color(look.muted));
 }
 
 fn show_timeline_bar(ui: &mut Ui, state: &mut WhiteboardUiState) {
+    let look = Look::of(ui);
     egui::Frame::NONE
-        .fill(BG_PANEL)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(12, 8))
+        .stroke(Stroke::new(1.0, look.rule))
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
             let max_t = state.session.board.total_duration_s.max(0.5);
             let avail_w = ui.available_width();
             let (track, resp) = ui.allocate_exact_size(vec2(avail_w, 34.0), Sense::click_and_drag());
             let painter = ui.painter();
-            painter.rect_filled(track, CornerRadius::same(5), BG_CONTROL);
-            painter.rect_stroke(track, CornerRadius::same(5), Stroke::new(1.0, BORDER), StrokeKind::Inside);
+            painter.rect_filled(track, CornerRadius::same(2), look.field);
+            painter.rect_stroke(track, CornerRadius::same(2), Stroke::new(1.0, look.rule), StrokeKind::Inside);
 
             for stroke in &state.session.board.strokes {
                 let x0 = track.min.x + (stroke.start_time_s / max_t).clamp(0.0, 1.0) * track.width();
                 let x1 = track.min.x + (stroke.end_time_s() / max_t).clamp(0.0, 1.0) * track.width();
                 let seg = Rect::from_min_max(pos2(x0, track.min.y + 8.0), pos2(x1.max(x0 + 2.0), track.max.y - 8.0));
-                painter.rect_filled(seg, CornerRadius::same(2), Color32::from_rgba_unmultiplied(0x3B, 0x82, 0xF6, 115));
+                painter.rect_filled(seg, CornerRadius::same(2), look.accent.gamma_multiply(0.45));
             }
             for m in &state.session.board.voiceover_markers {
                 let mx = track.min.x + (m.time_s / max_t).clamp(0.0, 1.0) * track.width();
-                painter.line_segment([pos2(mx, track.min.y), pos2(mx, track.max.y)], Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xEC, 0xEF, 0xF4, 90)));
-                painter.text(pos2(mx + 4.0, track.min.y + 3.0), Align2::LEFT_TOP, &m.id, FontId::proportional(9.5), MUTED);
+                painter.line_segment([pos2(mx, track.min.y), pos2(mx, track.max.y)], Stroke::new(1.0, look.ink.gamma_multiply(0.35)));
+                painter.text(pos2(mx + 4.0, track.min.y + 3.0), Align2::LEFT_TOP, &m.id, FontId::proportional(9.5), look.muted);
             }
 
             let px = track.min.x + (state.session.playhead_s / max_t).clamp(0.0, 1.0) * track.width();
-            painter.line_segment([pos2(px, track.min.y - 2.0), pos2(px, track.max.y + 2.0)], Stroke::new(2.0, ACCENT));
+            painter.line_segment([pos2(px, track.min.y - 2.0), pos2(px, track.max.y + 2.0)], Stroke::new(2.0, look.accent));
 
             if (resp.clicked() || resp.dragged())
                 && let Some(ptr) = resp.interact_pointer_pos()

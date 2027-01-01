@@ -428,8 +428,8 @@ pub struct VectorcraftApp {
     pub(crate) embedded: bool,
     /// Embedded: whether the workspace requested to close (`app.quit` / File ▸ Exit).
     pub(crate) embedded_close_requested: bool,
-    /// Embedded: the host's dark (`true`) or light (`false`) theme preference.
-    pub(crate) host_dark_theme: Option<bool>,
+    /// Embedded: the interface brightness the host last asked for.
+    pub(crate) host_brightness: Option<theme::Brightness>,
     /// Low-spec / weak-laptop mode: simplified drag preview, wait-for-still reprojection, and
     /// bounded caches.
     pub(crate) low_spec: bool,

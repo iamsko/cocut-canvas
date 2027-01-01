@@ -22,7 +22,7 @@ impl LightcraftApp {
         if self.embedded {
             if !self.styled {
                 let kind = self.host_theme.unwrap_or_else(|| self.ui.settings.theme(self.system_theme(ctx)));
-                theme::apply_embedded_tokens(ctx, kind);
+                theme::apply_embedded_tokens(ctx, kind, self.host_colors.as_ref());
                 let repaint = ctx.clone();
                 lightcraft_engine::devices::on_change(move || repaint.request_repaint());
                 let repaint = ctx.clone();

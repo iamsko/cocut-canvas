@@ -1,4 +1,4 @@
-//! Quiet-luxury obsidian `egui 0.37` browser panel for CoCut AssetVault.
+//! `egui 0.37` browser panel for CoCut AssetVault.
 
 use egui::{
     Color32, ColorImage, CornerRadius, Margin, RichText, ScrollArea, Stroke, TextureHandle,
@@ -8,11 +8,27 @@ use egui::{
 use crate::catalog::{AssetCategory, AssetOutputKind};
 use crate::commands::{AssetVaultSession, render_preview_rgba};
 
-const BG_CANVAS: Color32 = Color32::from_rgb(0x0B, 0x0D, 0x12);
-const BG_PANEL: Color32 = Color32::from_rgb(0x13, 0x16, 0x1E);
-const BORDER: Color32 = Color32::from_rgb(0x22, 0x27, 0x35);
-const INK: Color32 = Color32::from_rgb(0xEC, 0xEF, 0xF4);
-const MUTED: Color32 = Color32::from_rgb(0x8C, 0x96, 0xA8);
+/// The panel's colours: those of the `egui` visuals the host set, so it matches the window in every brightness.
+#[derive(Clone, Copy)]
+struct Look {
+    /// The text.
+    ink: Color32,
+    /// Labels and notes.
+    muted: Color32,
+    /// Hairlines.
+    rule: Color32,
+}
+
+impl Look {
+    fn of(ui: &Ui) -> Self {
+        let v = ui.visuals();
+        Self {
+            ink: v.widgets.inactive.fg_stroke.color,
+            muted: v.widgets.noninteractive.fg_stroke.color,
+            rule: v.widgets.noninteractive.bg_stroke.color,
+        }
+    }
+}
 
 /// UI state for the built-in Asset Vault browser.
 pub struct AssetVaultUiState {
@@ -49,32 +65,32 @@ impl AssetVaultUiState {
 
 /// Draw the AssetVault studio panel inside any `egui::Ui`.
 pub fn show_assetvault_panel(ui: &mut Ui, state: &mut AssetVaultUiState) {
+    let look = Look::of(ui);
     let _kb_free = !ui.ctx().egui_wants_keyboard_input();
     state.refresh_preview(ui.ctx());
 
     egui::Frame::new()
-        .fill(BG_CANVAS)
-        .inner_margin(Margin::same(10))
+        .inner_margin(Margin::same(8))
         .show(ui, |ui| {
-            ui.label(RichText::new("ASSET VAULT").strong().size(14.0).color(INK));
+            ui.label(RichText::new("ASSET VAULT").strong().size(12.0).color(look.ink));
             ui.add_space(6.0);
             show_filters(ui, state);
             ui.add_space(8.0);
             show_body(ui, state);
             ui.add_space(6.0);
-            ui.label(RichText::new(&state.status_line).size(11.0).color(MUTED));
+            ui.label(RichText::new(&state.status_line).size(11.0).color(look.muted));
         });
 }
 
 fn show_filters(ui: &mut Ui, state: &mut AssetVaultUiState) {
+    let look = Look::of(ui);
     egui::Frame::new()
-        .fill(BG_PANEL)
-        .corner_radius(CornerRadius::same(6))
-        .stroke(Stroke::new(1.0, BORDER))
+        .corner_radius(CornerRadius::same(2))
+        .stroke(Stroke::new(1.0, look.rule))
         .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Search:").size(11.5).color(MUTED));
+                ui.label(RichText::new("Search:").size(11.5).color(look.muted));
                 ui.text_edit_singleline(&mut state.session.search_query);
             });
             ui.add_space(4.0);

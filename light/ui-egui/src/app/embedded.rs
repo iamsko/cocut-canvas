@@ -79,6 +79,19 @@ impl LightcraftApp {
     pub fn sync_host_theme(&mut self, dark: bool) {
         let kind = if dark { theme::ThemeKind::Charcoal } else { theme::ThemeKind::Silver };
         self.host_theme = Some(kind);
+        self.host_colors = None;
+    }
+
+    /// Embedded: draw the chrome in the host's own colours, so the studios of one window share their surfaces. The
+    /// photo, scope, map, star and flag colours stay Develop's, those of its dark or light theme.
+    pub fn sync_host_colors(&mut self, colors: theme::HostColors) {
+        self.sync_host_theme(colors.dark);
+        self.host_colors = Some(colors);
+    }
+
+    /// Embedded command bridge: Develop's own keys in the framework's keymap, for the host's frame input.
+    pub fn command_input_embedded(&self) -> craft::ui::runtime::commands::CommandInput {
+        crate::shortcuts::framework_commands(&self.ui.settings.keymap)
     }
 
     /// Embedded `raw_input_hook`: prepares input without touching the host's `craft` runtime.
@@ -222,6 +235,27 @@ impl LightHost {
     /// Sync with CoCut's light/dark theme without modifying `ctx`'s global style or fonts.
     pub fn sync_host_theme(&mut self, dark: bool) {
         self.app.sync_host_theme(dark);
+    }
+
+    /// Draw Develop's chrome in the host's colours ([`LightcraftApp::sync_host_colors`]).
+    pub fn sync_host_colors(&mut self, colors: theme::HostColors) {
+        self.app.sync_host_colors(colors);
+    }
+
+    /// Whether the host's window may close: running imports and exports, and changes that couldn't be written, are
+    /// asked about first, and the answer that lets it close comes through `take_close_request`.
+    pub fn may_close(&mut self) -> bool {
+        crate::panels::notices::may_close(&mut self.app)
+    }
+
+    /// Draw Develop's menus inside the host's menu row, in `ui`'s remaining width.
+    pub fn menu_bar(&mut self, ui: &mut egui::Ui) {
+        crate::menubar::show_in_window(&mut self.app, ui, ui.available_width());
+    }
+
+    /// Develop's commands for the host's frame input while it has the keyboard.
+    pub fn command_input_embedded(&self) -> craft::ui::runtime::commands::CommandInput {
+        self.app.command_input_embedded()
     }
 
     /// Embedded `raw_input` hook: call only while the Develop workspace is active/shown.

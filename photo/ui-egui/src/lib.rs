@@ -853,8 +853,6 @@ pub struct PhotocraftApp {
     /// Embedded: the app asked to close the window (File ▸ Exit, `app.quit`, a lost device); the
     /// host decides what that means and never closes its own window for it.
     embedded_close_requested: bool,
-    /// Embedded: the host's dark (`true`) or light (`false`) theme preference.
-    host_theme_dark: Option<bool>,
     /// Weak-laptop low-spec mode: tighter cache budgets and smaller live interactive previews.
     pub low_spec_mode: bool,
     /// Interactive 3D Perspective Camera editing session (`camera_3d_ui`).

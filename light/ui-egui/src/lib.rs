@@ -498,6 +498,8 @@ pub struct LightcraftApp {
     embedded_close_requested: bool,
     /// Embedded: theme dictated by the host (`Charcoal` for dark, `Silver` for light).
     host_theme: Option<theme::ThemeKind>,
+    /// Embedded: the host's chrome colours, drawn in place of the theme's own.
+    host_colors: Option<theme::HostColors>,
     /// Low-spec / weak-laptop performance profile: fast embedded-JPEG/proxy browse, half-res
     /// interactive slider drags, bounded RAM cache via `lightcraft-sysmem`, no background prep.
     pub low_spec_mode: bool,

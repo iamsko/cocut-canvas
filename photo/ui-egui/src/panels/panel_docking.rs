@@ -265,11 +265,9 @@ pub(crate) struct DockSpecs {
     labels: Vec<(String, String)>,
     /// The canvas group's label.
     documents: String,
-    /// The toolbar's cells ([`super::toolbar::cells`]).
-    toolbar_cells: usize,
-    /// The toolbar's grid while it is wrapped ([`toolbar_wrapped`]).
+    /// The toolbar's grid as shown ([`toolbar_grid`]); `None` only in the empty default.
     #[plain_data(assume = "craft-ui grid: plain widths and a count")]
-    toolbar_wrapped: Option<DockGrid>,
+    toolbar_grid: Option<DockGrid>,
     /// A standalone Tool Presets window can be narrower than a docked or shared group.
     tool_presets_floating_alone: bool,
     /// Whether egui's fonts have initialized for text measurement.
@@ -291,8 +289,7 @@ impl DockSpecs {
             lang: crate::i18n::current().code().to_owned(),
             labels,
             documents: tl!("Documents").to_string(),
-            toolbar_cells: super::toolbar::cells(app),
-            toolbar_wrapped: toolbar_wrapped(app),
+            toolbar_grid: Some(toolbar_grid(app, app.dock_model.toolbar_extra)),
             tool_presets_floating_alone: tool_presets_floating_alone(app),
             fonts_ready,
             density,
@@ -338,7 +335,7 @@ impl Default for DockModel {
 /// Notes the tool columns the docked toolbar needs in its group, `room` tall, beyond its column's own, as the pass
 /// showed it (#13426): some while one column (or the user's chosen count) does not hold every slot and the footer, so
 /// every tool stays on screen and one click away. A floating toolbar sizes its own window, and a toolbar collapsed to
-/// an icon shows no rail. The next pass shows the column that many wider ([`toolbar_wrapped`]); the workspace keeps the
+/// an icon shows no rail. The next pass shows the column that many wider ([`toolbar_grid`]); the workspace keeps the
 /// user's width.
 fn fit_toolbar(app: &mut PhotocraftApp, ui: &egui::Ui, room: f32) {
     let layout = app.ui.docking.layout();
@@ -354,25 +351,25 @@ fn fit_toolbar(app: &mut PhotocraftApp, ui: &egui::Ui, room: f32) {
     }
 }
 
-/// The grid of the toolbar's column while [`fit_toolbar`] finds it must be wider than the user's steps: the tool rail's
-/// grid with that many columns added to every width, and that many fewer columns to choose from. It is still a rail
-/// grid, so a drag over the column keeps its name off the icons. The column keeps the user's steps, so its double arrow
-/// names and switches the chosen width while the toolbar is wrapped. An edge drag counts its steps in this grid, so
-/// [`wrapped_edge_steps`] adds the columns back.
-fn toolbar_wrapped(app: &PhotocraftApp) -> Option<DockGrid> {
-    let extra = app.dock_model.toolbar_extra;
-    if extra == 0 {
-        return None;
-    }
+/// The grid of the toolbar's column: the tool rail's own, and while [`fit_toolbar`] finds it must be wider than the
+/// user's steps, that grid with as many columns added to every width and that many fewer columns to choose from. It is
+/// still a rail grid, so a drag over the column keeps its name off the icons. The column keeps the user's steps, so its
+/// double arrow names and switches the chosen width while the toolbar is wrapped. An edge drag counts its steps in this
+/// grid, so [`wrapped_edge_steps`] adds the columns back.
+fn toolbar_grid(app: &PhotocraftApp, extra: u16) -> DockGrid {
+    let cells = super::toolbar::cells(app);
     let mut sizes = DockSizes::of(app.ctx());
-    sizes.rail_first += f32::from(extra) * sizes.rail_step;
-    let mut grid = DockGrid::rail(super::toolbar::cells(app)).resolved(&sizes);
-    grid.most = grid.most.saturating_sub(extra).max(1);
-    Some(grid)
+    let mut grid = super::toolbar::grid(cells, &sizes);
+    if extra > 0 {
+        sizes.rail_first = grid.width(1) + f32::from(extra) * sizes.rail_step;
+        grid = super::toolbar::grid(cells, &sizes);
+        grid.most = grid.most.saturating_sub(extra).max(1);
+    }
+    grid
 }
 
 /// Turns the steps an edge drag of the toolbar asks for, counted in its grid `extra` columns wrapped
-/// ([`toolbar_wrapped`]), into the chosen width: wider than shown chooses the width dragged to, which ends the wrap, and
+/// ([`toolbar_grid`]), into the chosen width: wider than shown chooses the width dragged to, which ends the wrap, and
 /// narrower never widens the chosen width. A column's edge reports no gesture, so its steps are told from the double
 /// arrow's by what asked: the arrow asks for its switched steps, on a click or an activation key, and those are
 /// already the chosen width.
@@ -499,13 +496,11 @@ fn layers_min_width(app: &PhotocraftApp, fonts_ready: bool) -> f32 {
 /// Keep the specs while the language, toolbar shape, font/density metrics and floating Tool Presets limit are unchanged.
 fn dock_specs(app: &mut PhotocraftApp) -> Arc<Tracked<DockSpecs>> {
     let lang = crate::i18n::current().code();
-    let toolbar_cells = super::toolbar::cells(app);
-    let toolbar_wrapped = toolbar_wrapped(app);
+    let toolbar_grid = toolbar_grid(app, app.dock_model.toolbar_extra);
     let (fonts_ready, density, font_scale_bits) = layers_width_key(app);
     let held = &app.dock_model.specs;
     if held.lang != lang
-        || held.toolbar_cells != toolbar_cells
-        || held.toolbar_wrapped != toolbar_wrapped
+        || held.toolbar_grid != Some(toolbar_grid)
         || held.tool_presets_floating_alone != tool_presets_floating_alone(app)
         || held.fonts_ready != fonts_ready
         || held.density != density
@@ -543,8 +538,10 @@ fn spec(specs: &DockSpecs, panel: &str) -> PanelSpec {
     if panel == TOOLBAR {
         // The toolbar floats in the main window, as production's: its tooltips and tool flyouts
         // open beside the one-button-wide rail, which its own OS window would clip.
-        let grid = specs.toolbar_wrapped.unwrap_or_else(|| DockGrid::rail(specs.toolbar_cells));
-        spec = spec.grid(grid).allow_native(false).allow_float_resize(false);
+        if let Some(grid) = specs.toolbar_grid {
+            spec = spec.grid(grid);
+        }
+        spec = spec.allow_native(false).allow_float_resize(false);
     }
     spec
 }
@@ -854,7 +851,7 @@ pub(crate) fn width_actions(app: &PhotocraftApp, ctx: &egui::Context, total: f32
         return Vec::new();
     }
     // `dockWidth` is a model width: plan it with the toolbar's own grid, not the wider one a short window shows.
-    let specs = DockSpecs { toolbar_wrapped: None, ..DockSpecs::of(app) };
+    let specs = DockSpecs { toolbar_grid: Some(toolbar_grid(app, 0)), ..DockSpecs::of(app) };
     DockSizes::of(ctx).resize_side(app.ui.docking.layout(), DockEdge::End, &|panel: &String| spec(&specs, panel), total)
 }
 

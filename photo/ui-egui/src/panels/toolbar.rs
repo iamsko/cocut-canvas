@@ -475,6 +475,17 @@ fn measure_key(app: &PhotocraftApp, ui: &egui::Ui, width: f32) -> MeasureKey {
     }
 }
 
+/// The least width of the docked toolbar at one column. Dense buttons alone would leave the rail too narrow to hit and to
+/// drag by its grip.
+const RAIL_LEAST: f32 = 38.0;
+
+/// The grid of a toolbar of `cells` cells in the dock's `sizes`.
+pub(crate) fn grid(cells: usize, sizes: &DockSizes) -> DockGrid {
+    let mut sizes = *sizes;
+    sizes.rail_first = sizes.rail_first.max(RAIL_LEAST);
+    DockGrid::rail(cells).resolved(&sizes)
+}
+
 /// What [`fit_steps`] depends on: what the rail's height depends on, measured in the toolbar's group, and the column's
 /// own steps.
 type FitKey = (MeasureKey, u16);
@@ -495,7 +506,7 @@ pub(crate) fn fit_steps(app: &mut PhotocraftApp, ui: &egui::Ui, room: f32, steps
     if let Some(fit) = LAST.with(|last| last.borrow().as_ref().filter(|(kept, _)| *kept == key).map(|(_, fit)| *fit)) {
         return fit;
     }
-    let grid = DockGrid::rail(cells(app)).resolved(&DockSizes::of(ui.ctx()));
+    let grid = grid(cells(app), &DockSizes::of(ui.ctx()));
     let fit = if grid.valid() {
         let steps = grid.clamp(steps);
         let mut height = |width: f32| measure_now(app, ui, width);

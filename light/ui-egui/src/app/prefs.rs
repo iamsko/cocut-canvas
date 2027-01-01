@@ -34,8 +34,8 @@ impl LightcraftApp {
         crate::motion::sync(ctx, self.reduce_motion());
         if self.embedded {
             let wanted = self.host_theme.unwrap_or_else(|| self.ui.settings.theme(self.system_theme(ctx)));
-            if theme::current(ctx) != Some(wanted) {
-                theme::apply_embedded_tokens(ctx, wanted);
+            if theme::current(ctx) != Some(wanted) || theme::shown_host_colors(ctx) != self.host_colors {
+                theme::apply_embedded_tokens(ctx, wanted, self.host_colors.as_ref());
             }
             return;
         }

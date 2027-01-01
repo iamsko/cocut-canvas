@@ -16,6 +16,8 @@ workspace = true
 [dependencies]
 photocraft-ui-egui = { workspace = true }
 photocraft-engine = { workspace = true }
+photocraft-io = { workspace = true }
+photocraft-raster = { workspace = true }
 vectorcraft-ui-egui = { workspace = true }
 vectorcraft-engine = { workspace = true }
 lightcraft-ui-egui = { workspace = true }
@@ -26,7 +28,7 @@ cocut-layoutdeck = { workspace = true }
 cocut-creatorpack = { workspace = true }
 cocut-assetvault = { workspace = true }
 cocut-whiteboard = { workspace = true }
-craft = { workspace = true, features = ["ui", "window", "keymap"] }
+craft = { workspace = true, features = ["ui", "window", "keymap", "menu", "atomic", "dialogs", "settings", "platform", "platform-trash", "platform-clipboard-system"] }
 egui = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11"] }
 serde = { workspace = true }

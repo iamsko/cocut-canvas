@@ -615,12 +615,82 @@ pub fn apply(ctx: &egui::Context) {
 
 /// Embedded: update Develop's colour tokens in `ctx` temp storage without modifying the host's
 /// global style, visuals, options, or theme preference.
-pub fn apply_embedded_tokens(ctx: &egui::Context, kind: ThemeKind) {
-    let t = Tokens::for_kind(kind);
+pub fn apply_embedded_tokens(ctx: &egui::Context, kind: ThemeKind, host: Option<&HostColors>) {
+    let t = host.map_or_else(|| Tokens::for_kind(kind), |colors| colors.tokens(kind));
     ctx.data_mut(|d| {
         d.insert_temp(egui::Id::NULL, t);
         d.insert_temp(theme_id(), kind);
+        match host {
+            Some(colors) => {
+                d.insert_temp(host_colors_id(), *colors);
+            }
+            None => d.remove::<HostColors>(host_colors_id()),
+        }
     });
+}
+
+/// The host colours the context's tokens were made with ([`apply_embedded_tokens`]).
+pub fn shown_host_colors(ctx: &egui::Context) -> Option<HostColors> {
+    ctx.data(|d| d.get_temp::<HostColors>(host_colors_id()))
+}
+
+fn host_colors_id() -> egui::Id {
+    egui::Id::unique("lightcraft-host-colors")
+}
+
+/// The top bar in a host's window: the height of the other studios' options bars, around 30-point buttons.
+const HOSTED_TOP_BAR_H: f32 = 34.0;
+/// The bottom bar in a host's window: no taller than its 32-point buttons need.
+const HOSTED_BOTTOM_BAR_H: f32 = 36.0;
+
+/// The chrome colours of the window Develop is embedded in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HostColors {
+    pub dark: bool,
+    pub chrome: Color32,
+    pub canvas: Color32,
+    pub dock: Color32,
+    pub field: Color32,
+    pub field_border: Color32,
+    pub hover: Color32,
+    pub pressed: Color32,
+    pub selected: Color32,
+    pub separator: Color32,
+    pub text: Color32,
+    pub text_dim: Color32,
+    pub text_faint: Color32,
+    pub icon: Color32,
+}
+
+impl HostColors {
+    /// `kind`'s tokens with the host's surfaces, fields, rules and ink.
+    fn tokens(&self, kind: ThemeKind) -> Tokens {
+        Tokens {
+            chrome: self.chrome,
+            canvas: self.canvas,
+            grid_bg: self.canvas,
+            cell: self.dock,
+            cell_selected: self.selected,
+            skeleton: self.field,
+            divider: self.separator,
+            inset: self.dock,
+            field: self.field,
+            field_border: self.field_border,
+            button: self.field,
+            button_border: self.field_border,
+            hover: self.hover,
+            pressed: self.pressed,
+            tool_active: self.selected,
+            text: self.text,
+            text_label: self.text,
+            text_dim: self.text_dim,
+            text_disabled: self.text_faint,
+            icon: self.icon,
+            top_bar_h: HOSTED_TOP_BAR_H,
+            bottom_bar_h: HOSTED_BOTTOM_BAR_H,
+            ..Tokens::for_kind(kind)
+        }
+    }
 }
 
 /// Style `ctx` with `kind`. The visuals go to both of egui's styles, so egui following the

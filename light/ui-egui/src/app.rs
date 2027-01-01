@@ -236,6 +236,7 @@ impl LightcraftApp {
             embedded: false,
             embedded_close_requested: false,
             host_theme: None,
+            host_colors: None,
             low_spec_mode: false,
             saved_pre_low_spec: None,
         }

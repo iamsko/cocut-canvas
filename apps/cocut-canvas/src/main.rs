@@ -12,7 +12,10 @@
 )]
 
 mod app;
+mod appearance;
 mod mcp_server;
+mod menu_row;
+mod photo_services;
 mod still_tools;
 
 fn wants_mcp_mode() -> bool {
